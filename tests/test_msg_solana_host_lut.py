@@ -160,7 +160,7 @@ class TestSolanaHostLookupAccounts(common.KeepKeyTest):
         return codes, resp
 
     def test_jupiter_swap_decodes_host_lookup_accounts_then_blind_signs(self):
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
         self.client.apply_policy('AdvancedMode', True)
         raw = self._with_payer(JUPITER, JUPITER_PAYER_OFFSET)
         base_codes, base = self._sign(raw_tx=raw)
@@ -193,13 +193,13 @@ class TestSolanaHostLookupAccounts(common.KeepKeyTest):
         raw = self._with_payer(JUPITER, JUPITER_PAYER_OFFSET)
         with self.assertRaises(CallException) as e:
             self._sign(raw_tx=raw, lut_account=JUPITER_LOADED)
-        if self.firmware_at_least('7.18.0'):
+        if self.firmware_at_least('7.17.0'):
             self.assertIn('Enable AdvancedMode', e.exception.args[1])
         else:
             self.assertIn('Could not parse protocol buffer message', e.exception.args[1])
 
     def test_mismatched_host_lookup_accounts_are_refused(self):
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
         self.client.apply_policy('AdvancedMode', True)
         raw = self._with_payer(JUPITER, JUPITER_PAYER_OFFSET)
         for keys in (JUPITER_LOADED[:-1],

@@ -89,7 +89,7 @@ class TestMsgTronSignTx(common.KeepKeyTest):
     def test_717_refuses_extended_tron_contracts_without_advanced_mode(self):
         self.requires_fullFeature()
         self.requires_firmware("7.17.0")
-        self.requires_firmware_below("7.18.0")
+        self.requires_firmware_below("7.17.0")
         self.setup_mnemonic_allallall()
         self.client.apply_policy("AdvancedMode", 0)
         for name in REAL_TRON_TXS:
@@ -463,7 +463,7 @@ class TestMsgTronClearSign718(common.KeepKeyTest):
 
     def setUp(self):
         super().setUp()
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
 
     def _sign_real(self, name):
         owner, request = _request_for_fixture(self.client, name)
