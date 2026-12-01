@@ -2,7 +2,7 @@
 
 import unittest
 
-from keepkeylib.client import ProtocolMixin
+from keepkeylib.client import ProtocolMixin, ZCASH_BRANCH_ID_NU7
 from keepkeylib import messages_zcash_pb2 as zcash_proto
 
 
@@ -108,6 +108,38 @@ class TestZcashSignPCZTClient(unittest.TestCase):
         )
         self.assertEqual(request.orchard_digest, b'\x14' * 32)
         self.assertEqual(request.ironwood_digest, b'\x15' * 32)
+
+    def test_default_branch_id_is_nu7(self):
+        client = ScriptedClient([
+            zcash_proto.ZcashPCZTActionAck(next_index=0),
+            zcash_proto.ZcashSignedPCZT(signatures=[]),
+        ])
+        kwargs = sign_kwargs([action(0, False)])
+        del kwargs['branch_id']
+
+        client.zcash_sign_pczt(**kwargs)
+
+        self.assertEqual(client.sent[0].branch_id, 0x77190AD9)
+        self.assertEqual(client.sent[0].branch_id, ZCASH_BRANCH_ID_NU7)
+
+    def test_nu7_ironwood_v6_metadata_is_forwarded_exactly(self):
+        kwargs = ironwood_sign_kwargs([action(0, False)])
+        kwargs['branch_id'] = ZCASH_BRANCH_ID_NU7
+        client = ScriptedClient([
+            zcash_proto.ZcashPCZTActionAck(next_index=0),
+            zcash_proto.ZcashSignedPCZT(signatures=[]),
+        ])
+
+        client.zcash_sign_pczt(**kwargs)
+
+        request = client.sent[0]
+        self.assertEqual(request.branch_id, 0x77190AD9)
+        self.assertEqual(request.tx_version, 6)
+        self.assertEqual(request.version_group_id, 0xD884B698)
+        self.assertEqual(
+            request.shielded_pool,
+            zcash_proto.ZCASH_SHIELDED_POOL_IRONWOOD,
+        )
 
     def test_all_dummy_shield_streams_outputs_inputs_and_no_orchard_sigs(self):
         actions = [action(0, False), action(1, False)]

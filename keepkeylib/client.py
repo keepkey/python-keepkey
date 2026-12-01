@@ -59,6 +59,16 @@ from .debuglink import DebugLink
 import struct as _struct
 import zlib as _zlib
 
+# Zcash consensus branch IDs (ZIP 200) for the upgrades that sign ZIP 244
+# v5/v6 transactions. A signature commits to one branch ID, so a transaction
+# is valid only on the branch it was signed for.
+ZCASH_BRANCH_ID_NU5 = 0xC2D6D0B4    # ZIP 252
+ZCASH_BRANCH_ID_NU6 = 0xC8E71055    # ZIP 253
+ZCASH_BRANCH_ID_NU6_1 = 0x4DEC4DF0  # ZIP 255
+ZCASH_BRANCH_ID_NU6_2 = 0x5437F330  # ZIP 257
+ZCASH_BRANCH_ID_NU6_3 = 0x37A5165B  # ZIP 258, Ironwood pool
+ZCASH_BRANCH_ID_NU7 = 0x77190AD9    # ZIP 259, Mainnet height 3,543,405
+
 SCREENSHOT = os.environ.get('KEEPKEY_SCREENSHOT', '') == '1'
 SCREENSHOT_SETTLE_SECONDS = 0.5
 
@@ -2058,7 +2068,7 @@ class ProtocolMixin(object):
 
     @session
     def zcash_sign_pczt(self, address_n, actions, account=None,
-                        total_amount=0, fee=0, branch_id=0x37519621,
+                        total_amount=0, fee=0, branch_id=ZCASH_BRANCH_ID_NU7,
                         header_digest=None, transparent_digest=None,
                         sapling_digest=None, orchard_digest=None,
                         shielded_pool=None, ironwood_digest=None,
@@ -2084,7 +2094,9 @@ class ProtocolMixin(object):
             account: account index (default: derived from address_n[2])
             total_amount: total ZEC in zatoshis (for display)
             fee: fee in zatoshis (for display)
-            branch_id: consensus branch ID (default NU5)
+            branch_id: consensus branch ID of the block the transaction is
+                meant for (default NU7, ZCASH_BRANCH_ID_NU7). Pass it
+                explicitly near an upgrade's activation height.
             header_digest: 32-byte header digest (enables on-device sighash)
             transparent_digest: 32-byte transparent digest
             sapling_digest: 32-byte sapling digest
