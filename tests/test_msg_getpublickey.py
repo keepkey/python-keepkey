@@ -21,6 +21,7 @@
 import unittest
 import common
 import keepkeylib.ckd_public as bip32
+import oled_text
 from keepkeylib import types_pb2 as proto_types
 
 class TestMsgGetpublic_key(common.KeepKeyTest):
@@ -55,6 +56,42 @@ class TestMsgGetpublic_key(common.KeepKeyTest):
         self.assertEqual(self.assert_shows_address(
             lambda: self.client.get_public_node([], coin_name="Bitcoin", script_type=proto_types.SPENDWITNESS, show_display=True),
             zpub).xpub, zpub)
+
+    def test_xpub_too_long_for_its_screen_is_paged(self):
+        # m/44'/0'/8' of this seed: the xpub screen holds three rows of key
+        # and this one needs a fourth, below the display. Firmware before 7.17
+        # drew one screen without its last character; 7.17 shows the account,
+        # then the whole key on pages.
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_nopin_nopassphrase()
+        xpub = ("xpub6D1weXBcFAo8aKnpwZtz36ssJTpCWgtTR3JnfpLYrkAYDiRxho62HnZYNDMz"
+                "AyyqWoLDj5pryRLzxWYqoekoMq3CSXucJ5SNwCumMQhMFoy")
+        path = [0x80000000 | 44, 0x80000000, 0x80000000 | 8]
+        self.assertEqual(xpub, self.client.get_public_node(path, coin_name="Bitcoin").xpub)
+
+        screens = []
+        press = self.client.callback_ButtonRequest
+
+        def capture(msg):
+            screens.append((self.client.debug.read_confirm_text(),
+                            self.client._read_oled_after_settle()))
+            return press(msg)
+
+        self.client.callback_ButtonRequest = capture
+        try:
+            shown = self.client.get_public_node(path, coin_name="Bitcoin", show_display=True)
+        finally:
+            del self.client.callback_ButtonRequest
+        self.assertEqual(xpub, shown.xpub)
+
+        titles = [title for (title, body), layout in screens]
+        bodies = [body for (title, body), layout in screens]
+        self.assertEqual(["Account", "Extended Public Key 1/2",
+                          "Extended Public Key 2/2"], titles)
+        self.assertEqual("Bitcoin Account #8", bodies[0])
+        self.assertEqual(xpub, bodies[1] + bodies[2])
+        for (title, body), layout in screens:
+            self.assertTrue(oled_text.shows(layout, body), title)
 
 if __name__ == '__main__':
     unittest.main()
