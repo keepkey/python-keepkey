@@ -367,9 +367,9 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
              "\n1.5 ETH"])
 
     def test_native_placeholder_alias_reads_as_the_native_coin(self):
-        """7.18: the zero address a signer calls native (a Safe's gas token)
+        """7.17: the zero address a signer calls native (a Safe's gas token)
         reads as the coin itself, not as a signer mapping."""
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
         zero = bytes(20)
         params = {"nativeCurrencyAddress": ["0x" + zero.hex()]}
         self.assertEqual(self._token_screen(zero, 10 * 10 ** 18, params),
@@ -1816,7 +1816,8 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
 
     def test_inner_call_without_a_definition_is_refused_from_716(self):
         self.requires_firmware("7.16.0")
-        _, arguments, outer_def, _ = self._exec_setup()
+        # Not a whole two-word transfer() (round 2 reads those natively).
+        _, arguments, outer_def, _ = self._exec_setup(inner_suffix=bytes(32))
         self._exec_refused(arguments, erc7730.Catalog((outer_def,)))
 
     # 7.17: a Safe exec whose operation is not 0 (CALL) delegatecalls its
@@ -1838,8 +1839,8 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                   "bytes data,uint8 operation,bytes32 roleKey,"
                   "bool shouldRevert)")
     DELEGATECALL = ("DELEGATECALL",
-                    "Runs the contract in 'to' as the Safe, with its full "
-                    "authority. Not checked.")
+                    "Runs 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 as the "
+                    "Safe, with its full authority.")
     SAFE_EMBEDDED_FIELDS = [
         {"path": "data", "label": "Transaction", "format": "calldata",
          "params": {"calleePath": "to", "amountPath": "value",
@@ -1911,9 +1912,8 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                 self.assertNotIn("Inner field", titles)
                 self.assertEqual(max(depths), 0)
 
-    def test_safe_delegatecall_is_named_when_no_field_embeds_it(self):
-        # A definition that shows `data` raw, or not at all, still gets the
-        # DELEGATECALL screen before its fields, then signs.
+    def test_safe_call_a_definition_does_not_embed_is_refused(self):
+        # A definition that shows `data` raw is not clear-signing a Safe call.
         self.requires_firmware("7.17.0")
         fields = [{"path": "to", "label": "To", "format": "raw"},
                   {"path": "data", "label": "Data", "format": "raw"}]
@@ -1921,16 +1921,16 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
             for operation in (1, 0):
                 arguments, outer_def, _ = self._safe_exec(
                     signature, operation, fields)
-                self._exec_certified(arguments, erc7730.Catalog((outer_def,)))
-                shown = [page[0] for page in
-                         self._after_intent(self._first_pages())
-                         if page[0] not in ORDINARY_REVIEW]
-                self.assertEqual(shown, (["DELEGATECALL"] if operation else []) +
-                                 ["Signer field", "Signer field"])
-                if operation:
-                    self.assertEqual(
-                        self._after_intent(self._first_pages())[0],
-                        self.DELEGATECALL)
+                erc7730.preload(self.client, outer_def)
+                self._drop_setup_screenshots()
+                start = self._audit_start(self._exec_outer[0],
+                                          4 + len(arguments))
+                result, _, _, _ = self._walk(
+                    start, b"", arguments=arguments,
+                    catalog=erc7730.Catalog((outer_def,)))
+                assert_failure(self, result, types.Failure_SyntaxError,
+                               "Safe call or refund not shown")
+                self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
 
     def test_declining_the_delegatecall_screen_cancels(self):
         self.requires_firmware("7.17.0")
@@ -2110,7 +2110,7 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                 ["Recipient:\n0x" + OTHER_ADDRESS.hex(),
                  "Amount:\n" + str(amount), "Fee:\n" + str(fee)])
 
-    # 7.18 (D-020): embedded calls nested two levels below the transaction
+    # 7.17 (D-020): embedded calls nested two levels below the transaction
     # and inside iterations, an embedded call with no data, and the RECIPIENT
     # and TX_VALUE constraints, over real calldata. Each signs the same
     # transaction on the ordinary path first and requires the same signature.
@@ -2267,16 +2267,18 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                 ("Signer field", "Inner field"))]
 
     def test_717_refuses_extended_multicall_definition(self):
+        # The 7.17 release verifier's refusal. Alpha 7.17 executes the
+        # extended definition (next test), so this never runs here.
         self.requires_firmware("7.17.0")
-        self.requires_firmware_below("7.18.0")
+        self.requires_firmware_below("7.17.0")
         outer, _ = self._router02(ADDRESS)
         self._load_signer()
         result = self._raw_preload(self._envelope(outer))
         assert_failure(self, result, types.Failure_SyntaxError,
                        "Invalid certified ERC-7730 definition")
 
-    def test_718_every_multicall_step_is_clear_signed(self):
-        self.requires_firmware("7.18.0")
+    def test_717_every_multicall_step_is_clear_signed(self):
+        self.requires_firmware("7.17.0")
         outer, steps = self._router02(ADDRESS)
         result, baseline = self._signed_with(outer, steps,
                                              self.ROUTER02_MULTICALL_ARGS)
@@ -2310,11 +2312,11 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
         return (self._word(to) + self._word(0) + self._word(128) +
                 self._word(operation) + self._word(len(data)) + padded)
 
-    def test_718_calls_nest_two_levels_and_no_deeper(self):
+    def test_717_calls_nest_two_levels_and_no_deeper(self):
         # A Safe executing the real multicall, whose steps are level 2. A
         # Safe executing a second Safe executing it is refused at level 3,
         # which is never asked for.
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
         from keepkeylib.signed_metadata import keccak256
         selector = keccak256(b"execTransaction(address,uint256,bytes,uint8)")[:4]
         multicall = keccak256(b"multicall(uint256,bytes[])")[:4]
@@ -2348,7 +2350,7 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
         self.assertEqual(self.depths, [1, 2])
         self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
 
-    def test_718_safe_creation_shows_owners_and_no_module(self):
+    def test_717_safe_creation_shows_owners_and_no_module(self):
         # The registry's createProxyWithNonce and setup() formats over the
         # real creation: setup() embeds (to, data) = (0, empty), which calls
         # nothing; the device says so instead of refusing the creation.
@@ -2365,7 +2367,7 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
              "params": {"calleePath": "to"}}], self.SAFE_L2)
         result, baseline = self._signed_with(factory, [setup],
                                              self.SAFE_CREATE_ARGS)
-        if not self.firmware_at_least("7.18.0"):
+        if not self.firmware_at_least("7.17.0"):
             assert_failure(self, result, types.Failure_Other,
                            "Inner call cannot be clear-signed")
             self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
@@ -2381,12 +2383,12 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
             ("Inner field",
              "Module:\nTo 0x0000000000000000000000000000000000000000\nNo data")])
 
-    def test_718_safe_creation_with_safe_to_l2_setup_signs(self):
+    def test_717_safe_creation_with_safe_to_l2_setup_signs(self):
         # Safe{Wallet}'s own creation: setup() DELEGATECALLs SafeToL2Setup
         # .setupToL2(SafeL2 1.4.1), Safe's deployments pinned on chain 1. The
         # device says what that does, calmly, and signs; it never asks for
         # (or shows) a definition of the callee.
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
         factory = self._program(self.CREATE_PROXY, "Create Safe", [
             {"path": "initializer", "label": "Account setup",
              "format": "calldata", "params": {"calleePath": "_singleton"}}])
@@ -2408,7 +2410,7 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                        "\nSafe's SafeToL2Setup: off Ethereum, your Safe runs "
                        "Safe's SafeL2 0x29fcB43b46531BcA003ddC8FCB67FFE91900C762"),
                       pages)
-        self.assertNotIn(self.DELEGATECALL, pages)
+        self.assertNotIn("DELEGATECALL", [p[0] for p in pages])
         self.assertNotIn(("Inner action", "Use L2 singleton"), pages)
 
         # One byte off (`to` at 208..227, the SafeL2 word's address at
@@ -2421,13 +2423,14 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
             assert_failure(self, result, types.Failure_Other,
                            "DELEGATECALL cannot be clear-signed")
             self.assertEqual(self.depths, [1])
-            self.assertIn(self.DELEGATECALL, self._first_pages())
+            self.assertIn("DELEGATECALL",
+                              [p[0] for p in self._first_pages()])
             self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
 
-    def test_718_cow_order_sells_exactly_the_transaction_value(self):
+    def test_717_cow_order_sells_exactly_the_transaction_value(self):
         # TX_VALUE: the order's sell amount must be the transaction's value.
         # On the runtime tier the ordinary Send screen stays.
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
         order = self._program(self.CREATE_ORDER, "Sell ETH", [
             {"path": "order.sellAmount", "label": "Sell", "format": "amount",
              "params": {"equalsTxValue": True}},

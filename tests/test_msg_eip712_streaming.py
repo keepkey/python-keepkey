@@ -287,7 +287,8 @@ class TestEip712StreamHelpers(unittest.TestCase):
 
 class TestMsgEip712Streaming(common.KeepKeyTest):
 
-    def _walk(self, doc, max_steps=400, decline_final=False):
+    def _walk(self, doc, max_steps=400, decline_final=False,
+              decline_at=None):
         """Answer whatever the device asks until it returns a signature.
 
         The DEVICE leads. Nothing here chooses the order, which is the property
@@ -316,7 +317,9 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
                 time.sleep(SETTLE)
                 self.frames.append(
                     (resp.code, bytes(self.client.debug.read_layout())))
-                if decline_final and resp.code == types.ButtonRequest_SignTx:
+                if ((decline_final and
+                     resp.code == types.ButtonRequest_SignTx) or
+                        decline_at == len(self.frames) - 1):
                     self.client.debug.press_no()
                 else:
                     self.client.debug.press_yes()
@@ -639,8 +642,11 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         resp = self._walk(doc)
         self._assert_reference_signature(doc, resp)
         want = [
-            ("PERMIT2", "Allow 0x66a9...A8Af to spend UNLIMITED USDC from "
-                        "this wallet until 2026-05-10 06:19 UTC"),
+            # The spender is whole, so the summary takes two pages.
+            ("PERMIT2 1/2", "Allow "
+                            "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af to "
+                            "spend UNLIMITED USDC from this"),
+            ("PERMIT2 2/2", "wallet until 2026-05-10 06:19 UTC"),
             ("LIMITS", "Spender may take\nUNLIMITED USDC"),
             ("LIMITS", "Allowance expires\n2026-05-10 06:19 UTC"),
             ("LIMITS", "Signature valid until\n2026-04-10 06:49 UTC"),
@@ -658,6 +664,12 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
                 "screen %d is not titled %r" % (i, title))
             self.assertTrue(oled_text.shows(layout, body),
                             "screen %d does not show %r" % (i, body))
+        # Declining any of them, either summary page included, signs nothing.
+        for i in range(len(want)):
+            failure = self._walk(doc, decline_at=i)
+            self.assertIsInstance(failure, proto.Failure)
+            self.assertEqual((failure.code, len(self.frames)),
+                             (types.Failure_ActionCancelled, i + 1))
 
     # signedPayload from the deployed ClearSign Worker (source d2849aaf8),
     # POST /v1/evm/name {chainId 1, address 0x66a9...a8af}; deterministic.
@@ -697,7 +709,7 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         # One review per record: the next request is not named.
         self._walk(doc)
         self.assertTrue(oled_text.shows(
-            self._screens()[5], "Not identified\n"
+            self._screens()[6], "Not identified\n"
                                 "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"))
 
     def test_permit2_runtime_signer_name_is_refused(self):
@@ -708,7 +720,7 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         self.requires_firmware("7.17.0")
         self.requires_message("LoadClearsignSigner")
         self.requires_release_capability("permit2-review")
-        validates_name_records = self.firmware_at_least("7.18.0")
+        validates_name_records = self.firmware_at_least("7.17.0")
         signed_metadata.assert_test_key_matches_slot3()
         # apply_policy re-Initializes, which drops RAM-only signers: first.
         self.client.apply_policy('AdvancedMode', 1)
@@ -728,12 +740,13 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         if validates_name_records:
             self.assertEqual((resp.classification, resp.display_summary),
                              (2, "Invalid"))
-        # On 7.17 the acknowledgement is not a display authorization.
-        # In either release the device must show the unidentified spender.
+        # On the 7.17 release, which does not validate name records, the
+        # acknowledgement is not a display authorization. Either way the
+        # device must show the unidentified spender.
         doc = self.UNISWAP_PERMIT2
         self._assert_reference_signature(doc, self._walk(doc))
         self.assertTrue(oled_text.shows(
-            self._screens()[5], "Not identified\n"
+            self._screens()[6], "Not identified\n"
                                 "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"))
         self.assertIsNone(oled_text.find_text(
             [layout for _, layout in self.frames], "Uniswap Universal Router"))
@@ -761,7 +774,7 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         doc = self.UNISWAP_PERMIT2
         self._assert_reference_signature(doc, self._walk(doc))
         self.assertTrue(oled_text.shows(
-            self._screens()[5], "Not identified\n"
+            self._screens()[6], "Not identified\n"
                                 "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"))
 
     def test_permit2_exact_amount_and_lookalikes(self):
@@ -773,7 +786,13 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         exact = copy.deepcopy(self.UNISWAP_PERMIT2)
         exact["message"]["details"]["amount"] = "250000000"
         self._assert_reference_signature(exact, self._walk(exact))
-        self.assertTrue(oled_text.shows(self._screens()[1],
+        screens = self._screens()
+        self.assertTrue(oled_text.shows(
+            screens[0], "Allow 0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af to "
+                        "spend 250 USDC from this wallet"))
+        self.assertTrue(oled_text.shows(screens[1],
+                                        "until 2026-05-10 06:19 UTC"))
+        self.assertTrue(oled_text.shows(screens[2],
                                         "Spender may take\n250 USDC"))
         other = copy.deepcopy(exact)
         other["domain"]["verifyingContract"] = (
@@ -1263,7 +1282,10 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         first = next(i for i, (_, body) in enumerate(screens)
                      if body.startswith('data ('))
         self.assertLess(warning, first)
-        self.assertIn('to spend ALL your USDC', screens[warning][1])
+        # 7.17 names the Safe as the balance owner. Older versions use
+        # the same "your" wording as an ordinary unlimited approval.
+        owner = "the Safe's" if self.firmware_at_least("7.17.0") else "your"
+        self.assertIn("to spend ALL %s USDC" % owner, screens[warning][1])
         self.assertEqual(self._parts(screens, 'data', 'bytes')[0],
                          '0x' + data)
 
@@ -1308,7 +1330,7 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         self.assertEqual(
             [body for title, body in screens if title == 'UNLIMITED approval'],
             ['Allow 0xC92E8bdf79f0507f65a392b0ab4667716BFE0110 to spend '
-             'ALL your WETH'])
+             "ALL the Safe's WETH"])
 
 if __name__ == '__main__':
     unittest.main()

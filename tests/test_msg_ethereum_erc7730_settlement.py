@@ -1,9 +1,9 @@
-"""Seaport phishing protection: what the signer receives (7.18).
+"""Seaport phishing protection: what the signer receives (7.17).
 
 A drainer site asks the victim to sign a Seaport order that gives away the
 victim's NFT and pays the victim nothing (one wei to a stranger, or the real
 payments with the seller's own payment redirected), or a payment that only
-looks like one: one wei, or a token the attacker made. Through 7.18's first
+looks like one: one wei, or a token the attacker made. Through 7.17's first
 Seaport definition every such order signed under "Verified by KeepKey" with
 the same calm screens as a real listing.
 
@@ -429,7 +429,7 @@ class TestMsgEthereumErc7730Settlement(Erc7730Harness, common.KeepKeyTest):
     def setUp(self):
         super().setUp()
         self.requires_fullFeature()
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
         self.requires_release_capability("erc7730-runtime-review")
         self.requires_release_capability("erc7730-typed-iteration")
         self.requires_release_capability("erc7730-typed-settlement")
@@ -755,14 +755,14 @@ class TestMsgEthereumErc7730Settlement(Erc7730Harness, common.KeepKeyTest):
         # amount of ETH". 0xEeee...EEeE is no contract.
         doc = self._with_offer(MAINNET[0], (2, EEEE, "7", "1"))
         self.assertEqual(self._settlement(doc), [_screen(
-            ["An NFT item names 0xEeee...EEeE, the native coin's placeholder: "
+            ["An NFT item names " + EEEE + ", the native coin's placeholder: "
              "it is not an NFT contract."],
             "NFT ID 7\n" + EEEE, "0.5534078319 ETH")])
         # Review r4: an ID of 2^64 or more adds no 2^64 line (the table
         # answers 0xEeee as ETH on chain 1, like any coin it lists).
         doc = self._with_offer(MAINNET[0], (2, EEEE, str(1 << 64), "1"))
         self.assertEqual(self._settlement(doc), [_screen(
-            ["An NFT item names 0xEeee...EEeE, the native coin's placeholder: "
+            ["An NFT item names " + EEEE + ", the native coin's placeholder: "
              "it is not an NFT contract."],
             "NFT ID %d\n%s" % (1 << 64, EEEE), "0.5534078319 ETH")])
 
@@ -883,7 +883,7 @@ class TestMsgEthereumErc7730Settlement(Erc7730Harness, common.KeepKeyTest):
 
     def test_without_the_opt_in_nothing_is_added(self):
         # Control: the same phishing order under the definition without
-        # roles signs with no settlement screen, as 7.18 did before. This is
+        # roles signs with no settlement screen, as 7.17 did before. This is
         # the runtime tier; a certified Seaport definition without roles is
         # refused (firmware unit test).
         self.assertEqual(self._settlement(

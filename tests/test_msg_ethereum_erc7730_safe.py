@@ -160,11 +160,26 @@ class TestMsgEthereumErc7730Safe(Erc7730Harness, common.KeepKeyTest):
             self.assertNotIn("Unverified data", [title for title, _ in pages])
 
     def test_missing_inner_metadata_refuses_before_signing(self):
-        doc = safe_doc()
+        # Any inner call but a whole ERC-20 transfer()/approve() (here
+        # transferFrom) is refused without its definition.
+        call = (bytes.fromhex("23b872dd") + bytes(12) + USDC + bytes(12) +
+                bytes.fromhex(RECIPIENT[2:]) + (1500000).to_bytes(32, "big"))
+        doc = safe_doc(data=call)
         result = self._walk(self._start(), doc=doc,
                             catalog=self._catalog(doc, missing=True))[0]
         self.assertIsInstance(result, proto.Failure)
         self.assertEqual(result.message, "Inner call cannot be clear-signed")
+
+    def test_missing_token_definition_reads_the_transfer_natively(self):
+        # Round 2: a whole inner ERC-20 transfer() with no definition is read
+        # by the device itself, recipient whole, as a top-level one is.
+        doc = safe_doc()
+        result = self._walk(self._start(), doc=doc,
+                            catalog=self._catalog(doc, missing=True))[0]
+        self.assertIsInstance(result, eth.EthereumTypedDataSignature)
+        shown = "".join(b for t, b in self.screens if t == "Token transfer")
+        self.assertIn(RECIPIENT[2:].lower(), shown.replace("\n", "").lower())
+        self.assertIn("1.5 USDC", shown)
 
     def test_delegatecall_cannot_claim_the_callees_normal_action(self):
         doc = safe_doc(operation=1)
@@ -316,10 +331,16 @@ class TestBaseSafeIncident(Erc7730Harness, common.KeepKeyTest):
         self.assertIn("Verified by KeepKey", [title for title, _ in pages])
         self.assertNotIn("Unverified data", [title for title, _ in pages])
 
-    def test_actual_base_missing_token_definition_refuses(self):
+    def test_actual_base_missing_token_definition_is_read_natively(self):
+        # Round 2: no USDC definition. The device reads the transfer() itself
+        # and shows the whole recipient and the base units it moves.
         doc = self._incident()
         result = self._walk(self._start(), doc=doc, catalog=self._catalog(doc, missing=True))[0]
-        self.assertIsInstance(result, proto.Failure)
+        self.assertIsInstance(result, eth.EthereumTypedDataSignature)
+        shown = "".join(b for t, b in self.screens
+                        if t == "Token transfer").replace("\n", "")
+        self.assertIn("4efb11f884a2ead4c1f4e4f4d2841f207dba14dd", shown.lower())
+        self.assertIn("8000000", shown)
 
     def test_changed_signed_bytes_during_inner_replay_refuse(self):
         # Domain facts are collected once and retained by the device. Replays
@@ -350,3 +371,300 @@ class TestBaseSafeIncident(Erc7730Harness, common.KeepKeyTest):
                 doc["domain"][field] = value
                 result = self._walk(self._start(), doc=doc, catalog=catalog)[0]
                 self.assertIsInstance(result, proto.Failure)
+
+
+class TestMsgEthereumErc7730SafeExecBatch(Erc7730Harness, common.KeepKeyTest):
+    """The same MultiSend batch submitted on-chain: execTransaction calldata."""
+    EXEC = ("execTransaction(address to,uint256 value,bytes data,"
+            "uint8 operation,uint256 safeTxGas,uint256 baseGas,"
+            "uint256 gasPrice,address gasToken,address refundReceiver,"
+            "bytes signatures)")
+    MULTISEND = bytes.fromhex("a238cbeb142c10ef7ad8442c6d1f9e89e07e7761")
+
+    def setUp(self):
+        super().setUp()
+        self.requires_fullFeature()
+        # Older devices have no capability list and lack the definition messages.
+        self.requires_firmware(common.CAPABILITIES_SINCE)
+        self.requires_release_capability("safe-typed-calls")
+        self.setup_mnemonic_abandon()
+        self.client.apply_policy("AdvancedMode", 1)
+
+    def _run(self, amounts=(1500000, 2500000), inner_operation=0, to=None,
+             missing=False, callee="to", amount_path="value", fields=None,
+             value=0, gas_price=0, safe=ADDRESS, any_address=False, **walk):
+        to = to or self.MULTISEND
+        packed = b""
+        for amount in amounts:
+            call = (bytes.fromhex("a9059cbb") + bytes(12)
+                    + bytes.fromhex(RECIPIENT[2:]) + amount.to_bytes(32, "big"))
+            packed += (bytes([inner_operation]) + USDC + bytes(32)
+                       + len(call).to_bytes(32, "big") + call)
+        data = (bytes.fromhex("8d80ff0a") + (32).to_bytes(32, "big")
+                + len(packed).to_bytes(32, "big") + packed
+                + bytes(-len(packed) % 32))
+        word = lambda n: n.to_bytes(32, "big")
+        body = word(len(data)) + data + bytes(-len(data) % 32)
+        signatures = word(65) + bytes([1]) * 65 + bytes(31)
+        arguments = (bytes(12) + to + word(value) + word(320) + word(1)
+                     + bytes(32 * 2) + word(gas_price) + bytes(32) + bytes(12) + self.MULTISEND
+                     + word(320 + len(body)) + body
+                     + signatures)
+        outer = erc7730_compiler.compile_calldata(
+            {"display": {"formats": {self.EXEC: {
+                "intent": "Execute Safe batch", "fields": fields or [
+                    {"path": "data", "label": "Safe call", "format": "calldata",
+                     "params": {"calleePath": callee, "amountPath": amount_path,
+                                "spenderPath": "@.to"}}]}}}},
+            self.EXEC, 1, ADDRESS, capabilities=EXTENDED_CAPABILITIES,
+            any_address=any_address)
+        inner = erc7730_compiler.compile_calldata(
+            TRANSFER_DESCRIPTOR, TRANSFER_FORMAT, 1, USDC)
+        start = eth.EthereumSignTx(
+            address_n=PATH, nonce=b"", gas_price=b"\x01",
+            gas_limit=b"\xff\xff", to=safe, value=b"", chain_id=1,
+            data_length=4 + len(arguments), data_initial_chunk=outer[38:42])
+        baseline = self._walk(start, arguments=arguments)[0]
+        self.assertTrue(baseline.HasField("signature_r"))
+        outer_def = self._definition(outer, self._envelope(outer))
+        entries = [outer_def]
+        if not missing:
+            entries.append(erc7730.Definition(
+                self._envelope(inner), 1, 1, USDC, inner[38:42]))
+        self._load_signer()
+        erc7730.preload(self.client, outer_def)
+        self._drop_setup_screenshots()
+        result = self._walk(start, arguments=arguments,
+                            catalog=erc7730.Catalog(entries), **walk)[0]
+        return result, baseline, arguments
+
+    def _assert_reviewed(self, amounts, **kwargs):
+        result, baseline, _ = self._run(amounts, **kwargs)
+        self.assertEqual((result.signature_r, result.signature_s),
+                         (baseline.signature_r, baseline.signature_s))
+        shown = [body for title, body in self._first_pages()
+                 if title == "Inner field" and body.startswith("Amount")]
+        self.assertEqual(shown, ["Amount:\n%s USDC" % (a / 1e6) for a in amounts])
+        self.assertEqual(
+            [body for title, body in self._first_pages() if title == "Safe batch"],
+            ["Call %d of %d" % (i + 1, len(amounts)) for i in range(len(amounts))])
+
+    def _assert_refused(self, message, **kwargs):
+        result = self._run(**kwargs)[0]
+        self.assertIsInstance(result, proto.Failure)
+        self.assertEqual(result.message, message)
+
+    def test_every_call_is_reviewed_in_order(self):
+        self._assert_reviewed((1500000, 2500000))
+
+    def test_an_any_address_definition_reviews_any_safe(self):
+        self._assert_reviewed((1500000, 2500000), safe=FORWARDER,
+                              any_address=True)
+
+    def test_an_exact_definition_does_not_cover_another_safe(self):
+        self._assert_refused("ERC-7730 definition does not match transaction",
+                             safe=FORWARDER)
+
+    def test_any_address_is_only_for_the_safes_own_calls(self):
+        descriptor = {"display": {"formats": {TRANSFER_FORMAT: {
+            "intent": "Transfer", "fields": [
+                {"path": "amount", "label": "Amount", "format": "raw"}]}}}}
+        program = erc7730_compiler.compile_calldata(
+            descriptor, TRANSFER_FORMAT, 1, USDC, any_address=True)
+        start = eth.EthereumSignTx(
+            address_n=PATH, nonce=b"", gas_price=b"\x01",
+            gas_limit=b"\xff\xff", to=USDC, value=b"", chain_id=1,
+            data_length=68, data_initial_chunk=program[38:42])
+        self._load_signer()
+        erc7730.preload(self.client,
+                        self._definition(program, self._envelope(program)))
+        result = self.client.call_raw(start)
+        self.assertEqual(result.message,
+                         "ERC-7730 definition does not match transaction")
+
+    MODULE = "enableModule(address module)"
+
+    def test_a_blank_definition_runs_inner_calls_as_the_real_safe(self):
+        """A self-call in a batch: its @.from is the signed `to`, not the
+        blank definition's zero address."""
+        safe = FORWARDER
+        module = bytes.fromhex("44" * 20)
+        call = bytes.fromhex("610b5925") + bytes(12) + module
+        packed = (bytes([0]) + safe + bytes(32) +
+                  len(call).to_bytes(32, "big") + call)
+        data = (bytes.fromhex("8d80ff0a") + (32).to_bytes(32, "big")
+                + len(packed).to_bytes(32, "big") + packed
+                + bytes(-len(packed) % 32))
+        word = lambda n: n.to_bytes(32, "big")
+        body = word(len(data)) + data + bytes(-len(data) % 32)
+        arguments = (bytes(12) + self.MULTISEND + word(0) + word(320)
+                     + word(1) + bytes(32 * 5) + word(320 + len(body)) + body
+                     + word(65) + bytes([1]) * 65 + bytes(31))
+        outer = erc7730_compiler.compile_calldata(
+            {"display": {"formats": {self.EXEC: {
+                "intent": "Execute Safe batch", "fields": [
+                    {"path": "data", "label": "Safe call",
+                     "format": "calldata",
+                     "params": {"calleePath": "to",
+                                "amountPath": "value"}}]}}}},
+            self.EXEC, 1, ADDRESS, capabilities=EXTENDED_CAPABILITIES,
+            any_address=True)
+        inner = erc7730_compiler.compile_calldata(
+            {"display": {"formats": {self.MODULE: {
+                "intent": "Enable module", "fields": [
+                    {"path": "module", "label": "Module",
+                     "format": "addressName"},
+                    {"path": "@.from", "label": "As",
+                     "format": "addressName"}]}}}},
+            self.MODULE, 1, ADDRESS, capabilities=EXTENDED_CAPABILITIES,
+            any_address=True)
+        start = eth.EthereumSignTx(
+            address_n=PATH, nonce=b"", gas_price=b"\x01",
+            gas_limit=b"\xff\xff", to=safe, value=b"", chain_id=1,
+            data_length=4 + len(arguments), data_initial_chunk=outer[38:42])
+        outer_def = self._definition(outer, self._envelope(outer))
+        catalog = erc7730.Catalog([outer_def, erc7730.Definition(
+            self._envelope(inner), 1, 1, safe, inner[38:42])])
+        self._load_signer()
+        erc7730.preload(self.client, outer_def)
+        self._drop_setup_screenshots()
+        result = self._walk(start, arguments=arguments, catalog=catalog)[0]
+        self.assertTrue(result.HasField("signature_r"), result)
+        shown = [body for _, body in self._first_pages()
+                 if body.startswith("As:")]
+        self.assertEqual([b.replace("\n", "").lower() for b in shown],
+                         ["as:0x" + safe.hex()])
+
+    DEPOSIT = "deposit(uint256 assets,address receiver)"
+
+    def _vault(self, assets_format, params=None):
+        field = {"path": "assets", "label": "Assets", "format": assets_format}
+        if params:
+            field["params"] = params
+        return erc7730_compiler.compile_calldata(
+            {"display": {"formats": {self.DEPOSIT: {
+                "intent": "Vault deposit", "fields": [
+                    field, {"path": "receiver", "label": "Receiver",
+                            "format": "addressName"}]}}}},
+            self.DEPOSIT, 1, ADDRESS, any_address=True)
+
+    def test_any_address_covers_an_erc4626_deposit_in_raw_units(self):
+        program = self._vault("raw")
+        arguments = (5).to_bytes(32, "big") + bytes(12) + FORWARDER
+        start = eth.EthereumSignTx(
+            address_n=PATH, nonce=b"", gas_price=b"\x01",
+            gas_limit=b"\xff\xff", to=FORWARDER, value=b"", chain_id=1,
+            data_length=68, data_initial_chunk=program[38:42])
+        self._load_signer()
+        envelope = self._envelope(program)
+        erc7730.preload(self.client, self._definition(program, envelope))
+        result = self._walk(start, envelope=envelope, arguments=arguments)[0]
+        self.assertTrue(result.HasField("signature_r"), result)
+
+    def test_any_address_may_not_name_a_token_or_scale_an_amount(self):
+        self._load_signer()
+        for name, params in (("tokenAmount", {"tokenPath": "@.to"}),
+                             ("amount", None),
+                             ("unit", {"base": "USDC", "decimals": 6})):
+            with self.subTest(name):
+                program = self._vault(name, params)
+                response = self._raw_preload(self._envelope(program))
+                self.assertIsInstance(response, proto.Failure)
+
+    def test_calls_split_across_chunks_are_all_reviewed(self):
+        self._assert_reviewed(tuple(1500000 + 1000000 * i for i in range(8)),
+                              chunk_size=7)
+
+    def test_inner_delegatecall_is_refused(self):
+        self._assert_refused("DELEGATECALL cannot be clear-signed",
+                             inner_operation=1)
+
+    def test_delegatecall_to_another_contract_is_refused(self):
+        self._assert_refused("DELEGATECALL cannot be clear-signed",
+                             to=FORWARDER)
+
+    def test_definition_cannot_name_a_callee_other_than_signed_to(self):
+        self._assert_refused("Not the Safe's call",
+                             to=FORWARDER, callee="refundReceiver")
+
+    def test_definition_without_the_call_is_refused(self):
+        self._assert_refused(
+            "Safe call or refund not shown", to=FORWARDER,
+            fields=[{"path": "safeTxGas", "label": "Gas", "format": "raw"}])
+
+    def test_value_comes_from_the_signed_word(self):
+        result = self._run(value=5, amount_path="safeTxGas")[0]
+        self.assertTrue(result.HasField("signature_r"))
+
+    def test_a_gas_refund_is_refused(self):
+        self._assert_refused("Safe call or refund not shown", gas_price=1)
+
+    def test_call_without_a_definition_is_read_natively(self):
+        # Round 2: whole ERC-20 transfer()s with no definition are read by
+        # the device itself, one screen set per batch call.
+        result = self._run(missing=True)[0]
+        self.assertIsInstance(result, eth.EthereumTxRequest)
+        self.assertTrue(result.HasField("signature_r"))
+        self.assertEqual(
+            len([b for t, b in self._first_pages() if t == "Token transfer"]), 2)
+
+    def test_declining_a_call_signs_nothing(self):
+        result = self._run(cancel_title="Inner field")[0]
+        self.assertIsInstance(result, proto.Failure)
+
+
+class TestAnyAddressCertified(Erc7730Harness, common.KeepKeyTest):
+    """The certified tier names a definition that did not check the contract.
+    Emulator-only test root (KK_CLEARSIGN_TEST_ROOT), as above."""
+
+    def setUp(self):
+        super().setUp()
+        self.requires_fullFeature()
+        self.requires_release_capability("safe-typed-calls")
+        if os.getenv("KK_CLEARSIGN_TEST_ROOT") != (
+                "0288bbff17897c34aa5c0e92c2068f3396e3786fb0356f589417111db59016d147"):
+            raise unittest.SkipTest("requires emulator-only test root")
+        self.setup_mnemonic_abandon()
+        self.client.apply_policy("AdvancedMode", 0)
+
+    def _screens(self, any_address):
+        from ecdsa import SigningKey, SECP256k1
+        from ecdsa.util import sigencode_string_canonize
+        root = SigningKey.from_string(TestBaseSafeIncident.ROOT_KEY,
+                                      curve=SECP256k1)
+        delegate = SigningKey.from_string(TestBaseSafeIncident.DELEGATE_KEY,
+                                          curve=SECP256k1)
+        body = (bytes([1, 1]) + (8453).to_bytes(4, "big") +
+                (1893456000).to_bytes(4, "big") +
+                b"Safe TEST ONLY".ljust(32, b"\0") +
+                delegate.verifying_key.to_string("compressed"))
+        domain = bytes.fromhex(
+            "8839401f8d0112b4348770ddace152e96fc5e5081aefeed6b5d8bef0d6ecdf66")
+        certificate = body + root.sign_digest_deterministic(
+            keccak256(b"\x19\x01" + domain + keccak256(body)),
+            hashfunc=hashlib.sha256, sigencode=sigencode_string_canonize)
+        program = erc7730_compiler.compile_calldata(
+            OWNER_DESCRIPTOR, OWNER_FORMAT, 8453, ADDRESS,
+            any_address=any_address)
+        envelope = erc7730.sign_envelope(
+            program, certificate, TestBaseSafeIncident.DELEGATE_KEY)
+        erc7730.preload(self.client, erc7730.Definition(
+            envelope, 1, 8453, program[18:38], program[38:42]))
+        self._drop_setup_screenshots()
+        arguments = bytes(12) + FORWARDER + (2).to_bytes(32, "big")
+        result = self._walk(eth.EthereumSignTx(
+            address_n=PATH, nonce=b"", gas_price=b"\x01",
+            gas_limit=b"\xff\xff", to=ADDRESS, value=b"", chain_id=8453,
+            data_length=68, data_initial_chunk=program[38:42]),
+            envelope=envelope, arguments=arguments)[0]
+        self.assertTrue(result.HasField("signature_r"), result)
+        return "".join(body for title, body in self._first_pages()
+                       if title.startswith("Verified by KeepKey"))
+
+    def test_a_blank_definition_says_the_contract_was_not_checked(self):
+        self.assertIn("Contract NOT checked.", self._screens(True))
+
+    def test_an_exact_definition_does_not_say_so(self):
+        shown = self._screens(False)
+        self.assertIn("describes", shown)
+        self.assertNotIn("NOT checked", shown)

@@ -193,6 +193,9 @@ CLASSIFICATION_VERIFIED = 1
 KEYID_DELEGATE = 0x80
 # The fee screen names the chain off mainnet (7.15 ethereum_transactionTitle).
 FEE_TITLE = "TX ON BASE"
+# From 7.17 a recipient other than the signing account is marked, as an
+# ERC-7730 recipient is; the mark is the Recipient screen's second page.
+NOT_THIS_WALLET = "NOT this wallet"
 
 
 class TestEthereumCertifiedUniswap(common.KeepKeyTest):
@@ -250,6 +253,7 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
             ("LIMITS", "You spend\n23 USDC"),
             ("LIMITS", "You receive at least\n0.045904 USDbC"),
             ("RECIPIENT", None),
+            ("RECIPIENT", NOT_THIS_WALLET),
             ("ALLOWANCE", "This router may spend up to UNLIMITED USDC until "
                           "2026-11-02 UTC"),
             ("CONTRACT", None),
@@ -260,9 +264,9 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
 
     def swapThenFee(self, review):
         """A swap past the first chunk is reviewed once every byte is in. From
-        7.18 the fee screen follows it as the final confirm; 7.16.0 asked the
+        7.17 the fee screen follows it as the final confirm; 7.16.0 asked the
         fee first."""
-        if self.firmware_at_least("7.18.0"):
+        if self.firmware_at_least("7.17.0"):
             return review + [(FEE_TITLE, None)]
         return [(FEE_TITLE, None)] + review
 
@@ -274,6 +278,7 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
             ("LIMITS", "You spend\n26.907974 USDC"),
             ("LIMITS", "You receive at least\n0.00984050230885008 ETH"),
             ("RECIPIENT", None),
+            ("RECIPIENT", NOT_THIS_WALLET),
             ("ALLOWANCE", None),
             ("CONTRACT", None),
             ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
@@ -296,10 +301,31 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
             ("LIMITS", "You receive at least\n1.064772 USDC"),
             ("RECIPIENT", "Output goes to\n"
                           "0xCb92e89635F248CAF7F92abDC792610705c30049"),
+            ("RECIPIENT", NOT_THIS_WALLET),
             ("CONTRACT", "execute\n0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40"),
             ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
                                   "certified by KeepKey"),
         ]))
+
+    def test_real_v4_paying_this_wallet_marks_the_recipient_as_this_wallet(self):
+        # The same swap with its TAKE paying the signing account instead.
+        other = bytes.fromhex("cb92e89635f248caf7f92abdc792610705c30049")
+        self.assertEqual(ETH_TO_USDC_V4_CALLDATA.count(other), 1)
+        me = bytes(self.client.ethereum_get_address(parse_path("m/44'/60'/0'/0/0")))
+        screens = self._sign(ROUTER_212, ETH_TO_USDC_V4_CALLDATA.replace(other, me),
+                             UR212_ENVELOPE, value=ETH_TO_USDC_V4_VALUE)
+        self.assertScreens(screens, self.swapThenFee([
+            ("UNISWAP", "Swap 0.0004 ETH for at least 1.064772 USDC"),
+            ("LIMITS", "You spend\n0.0004 ETH"),
+            ("LIMITS", "You receive at least\n1.064772 USDC"),
+            ("RECIPIENT", "Output goes to\n"
+                          "0x73d0385F4d8E00C5e6504C6030F47BF6212736A8"),
+            ("RECIPIENT", "(this wallet)"),
+            ("CONTRACT", "execute\n0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40"),
+            ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
+                                  "certified by KeepKey"),
+        ]))
+        self.assertFalse(any(shows(s, NOT_THIS_WALLET) for s in screens))
 
     def test_real_v4_with_a_changed_take_currency_is_refused(self):
         data = bytearray(ETH_TO_USDC_V4_CALLDATA)

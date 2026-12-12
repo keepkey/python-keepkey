@@ -76,28 +76,28 @@ class TestEthereumCertifiedIntent(common.KeepKeyTest):
         sig, screens = self._sign()
         self.assertEqual(len(sig[1]), 32)
 
+        # The depositor is whole in the sentence: never shortened, so no
+        # second screen repeats it.
         summary = self.assertShows(
             screens, "RELAY",
-            "Bridge 0.007988 ETH through Relay for 0x909E...F82E; "
-            "delivery is by Relay")
+            "Bridge 0.007988 ETH through Relay for "
+            "0x909Ef6B32DfDc12CA86aA710b54c991af3C5F82E; delivery is by Relay")
         limits = self.assertShows(screens, "LIMITS", "You spend\n0.007988 ETH")
         contract = self.assertShows(
             screens, "CONTRACT",
             "bridgeDeposit\n0x4cD00E387622C35bDDB9b4c962C136462338BC31")
-        # Shortened in the sentence, so shown in full on its own screen.
-        depositor = self.assertShows(
-            screens, "DEPOSITOR", "0x909Ef6B32DfDc12CA86aA710b54c991af3C5F82E")
+        self.assertIsNone(find_text(screens, "0x909E...F82E"))
         who = next(i for i, sc in enumerate(screens)
                    if find_line(sc, "KEEPKEY CLEARSIGN", TITLE_FONT))
         # The root-authenticated id is the 8-char short form, as on Solana.
         self.assertTrue(shows(
             screens[who],
             "Described by KeepKey Alpha 716 A9531B9D\ncertified by KeepKey"))
-        # Summary, limits, contract, depositor, orderId x2, who, fee.
-        self.assertEqual(len(screens), 8)
-        self.assertEqual([summary, limits, contract, depositor],
-                         sorted([summary, limits, contract, depositor]))
-        self.assertLess(depositor, who)
+        # Summary, limits, contract, orderId x2, who, fee.
+        self.assertEqual(len(screens), 7)
+        self.assertEqual([summary, limits, contract],
+                         sorted([summary, limits, contract]))
+        self.assertLess(contract, who)
         # msg.value has a role: no separate ETH amount screen.
         self.assertIsNone(find_text(screens, "Send 0.007988 ETH"))
 
