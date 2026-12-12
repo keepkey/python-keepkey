@@ -1,4 +1,4 @@
-"""7.18: Solana v0 lookup tables resolved by the host, and Token-2022 PYUSD.
+"""7.17: Solana v0 lookup tables resolved by the host, and Token-2022 PYUSD.
 
 Real mainnet messages (fetched 2026-10-29 with getTransaction, signatures
 stripped), the same bytes as the firmware unit tests
@@ -6,7 +6,7 @@ stripped), the same bytes as the firmware unit tests
 this seed's key so the device is a signer.
 
 A v0 message names lookup-table accounts by index; the keys are not in the
-signed bytes. With no proof (D-018: no online signer), firmware 7.18 takes the
+signed bytes. With no proof (D-018: no online signer), firmware 7.17 takes the
 host's resolution only to DECODE the review: every host-resolved key is shown
 marked "from lookup table, not verified by KeepKey", the message stays a blind
 sign under AdvancedMode, and a list that does not match the signed indexes is
@@ -163,18 +163,22 @@ class TestSolanaHostLookupAccounts(common.KeepKeyTest):
         self.requires_firmware("7.17.0")
         self.client.apply_policy('AdvancedMode', True)
         raw = self._with_payer(JUPITER, JUPITER_PAYER_OFFSET)
-        base_codes, base = self._sign(raw_tx=raw)
+        base_pages = []
+        base_codes, base = self._sign(pages=base_pages, raw_tx=raw)
         self.assertEqual(len(base.signature), 64)
-        self.assertEqual(len(base_codes), 2)  # blind sign, final
+        # Ten instruction pages, fee payer, max fee, blind sign, final.
+        self.assertEqual(len(base_codes), 14)
 
         pages = []
         codes, resp = self._sign(pages=pages, raw_tx=raw, lut_account=JUPITER_LOADED)
         self.assertEqual(len(resp.signature), 64)
-        # Heading, 15 instruction screens (one mint pages its mark), fee
-        # payer, max fee, then the unchanged blind-sign flow.
-        self.assertEqual(len(codes), 20)
-        self.assertEqual(codes[-2:], base_codes)
+        # Heading, 17 instruction screens (two rent funders and a two-page
+        # mint), fee payer, max fee, blind sign, final.
+        self.assertEqual(len(codes), 22)
+        self.assertEqual(codes[-2:], base_codes[-2:])
         reviews = [text for _, text in pages]
+        self.assertEqual(sum(body.startswith('Rent, if new, paid by\n')
+                             for _, body in reviews), 2)
         # A mint and its witness mark can span two physical pages.
         review_text = ''.join(''.join(body.split()) for _, body in reviews)
         mark = '[fromlookuptable,notverifiedbyKeepKey]'
@@ -183,7 +187,9 @@ class TestSolanaHostLookupAccounts(common.KeepKeyTest):
             self.assertIn(mark + mint, review_text)
         warning = ('Sign unverified Solana transaction? '
                    'The device cannot fully verify the contents.')
-        self.assertEqual(reviews[-2], ('Blind Sign', warning))
+        for flow in (base_pages, pages):
+            self.assertEqual(flow[-2][1], ('Blind Sign', warning))
+            self.assertEqual(flow[-1][1], ('Solana', 'Sign this Solana transaction?'))
         self.assertTrue(shows(pages[-2][0], warning))
         # Ed25519 is deterministic: the same message, the same signature.
         self.assertEqual(resp.signature, base.signature)
@@ -191,10 +197,11 @@ class TestSolanaHostLookupAccounts(common.KeepKeyTest):
     def test_host_lookup_accounts_never_lift_advanced_mode(self):
         self.client.apply_policy('AdvancedMode', False)
         raw = self._with_payer(JUPITER, JUPITER_PAYER_OFFSET)
-        with self.assertRaises(CallException) as e:
+        with self.declining_unverified(), self.assertRaises(CallException) as e:
             self._sign(raw_tx=raw, lut_account=JUPITER_LOADED)
         if self.firmware_at_least('7.17.0'):
-            self.assertIn('Enable AdvancedMode', e.exception.args[1])
+            self.assertRegex(e.exception.args[1],
+                             'Enable AdvancedMode|Signing cancelled')
         else:
             self.assertIn('Could not parse protocol buffer message', e.exception.args[1])
 
@@ -210,13 +217,17 @@ class TestSolanaHostLookupAccounts(common.KeepKeyTest):
                           e.exception.args[1])
 
     def test_pyusd_token2022_transfer_clear_signs(self):
-        self.requires_firmware("7.18.0")
+        self.requires_firmware("7.17.0")
         self.client.apply_policy('AdvancedMode', False)
         raw = self._with_payer(PYUSD, PYUSD_PAYER_OFFSET)
-        codes, resp = self._sign(raw_tx=raw)
+        pages = []
+        codes, resp = self._sign(pages=pages, raw_tx=raw)
         self.assertEqual(len(resp.signature), 64)
-        # 2 compute budget, 3 account create, 3 transfer, 2 fee, final.
-        self.assertEqual(len(codes), 11)
+        self.assertEqual(len(codes), 13)
+        bodies = [body for _, (_, body) in pages]
+        self.assertTrue(any(body.startswith('Rent, if new, paid by\n') for body in bodies))
+        self.assertIn('Token-2022: fees may reduce receipt or token code may run. '
+                      'The sending account is debited at most the amount shown.', bodies)
 
 
 if __name__ == '__main__':

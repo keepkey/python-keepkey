@@ -1,0 +1,815 @@
+{
+ "row87-dbc-swap2-buy-4ix": {
+  "signer_offset": 5,
+  "screens": [
+   [
+    "Meteora DBC",
+    "Swap: first amount 768656540061, second amount 291814277, mode 0"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000005714 SOL"
+   ],
+   [
+    "Side effects",
+    "Opens your wSOL account, then closes it: all its SOL returns to you"
+   ],
+   [
+    "Pool",
+    "2AERrMWbkz3MDZEXJYebZYfzsH7NL4URJxBHso1hsw8K"
+   ],
+   [
+    "Base mint",
+    "6kZzeTMezpFyzNBwopyZu3sqQwMsUL1NgJQ4mVoZqJY"
+   ],
+   [
+    "Quote mint",
+    "So11111111111111111111111111111111111111112"
+   ],
+   [
+    "Payer",
+    "{SIGNER}"
+   ]
+  ]
+ },
+ "row87-dbc-swap2-wrap-6ix": {
+  "signer_offset": 5,
+  "screens": [
+   [
+    "Meteora DBC",
+    "Swap: first amount 61794576, second amount 157248311878, mode 0"
+   ],
+   [
+    "Limits",
+    "Also sends 0.061794576 SOL to\nB7r8oqpQmrFV9mSPnQW3rQMqYPJXuEhhCRn5tCr5UDYe"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000005714 SOL"
+   ],
+   [
+    "Side effects",
+    "Opens your wSOL account, then closes it: all its SOL returns to you"
+   ],
+   [
+    "Pool",
+    "2AERrMWbkz3MDZEXJYebZYfzsH7NL4URJxBHso1hsw8K"
+   ],
+   [
+    "Base mint",
+    "6kZzeTMezpFyzNBwopyZu3sqQwMsUL1NgJQ4mVoZqJY"
+   ],
+   [
+    "Quote mint",
+    "So11111111111111111111111111111111111111112"
+   ],
+   [
+    "Payer",
+    "{SIGNER}"
+   ]
+  ]
+ },
+ "row88-dbc-swap2-7ix": {
+  "signer_offset": 5,
+  "screens": [
+   [
+    "Meteora DBC",
+    "Swap: first amount 103286833, second amount 218848004743, mode 0"
+   ],
+   [
+    "Limits",
+    "Also sends 0.103286833 SOL to\nDqb3TGXZrxKkxeWfpzV9pyXv9C3Jx8nxzsh59JRb58je"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000005714 SOL"
+   ],
+   [
+    "Side effects",
+    "Opens your wSOL account, then closes it: all its SOL returns to you"
+   ],
+   [
+    "Side effects",
+    "Creates your token account for mint\n2Q5hipGyjK4Vvd1MGmnSpbvgEJ7DRnNTH8kXt4mSRg16\nYou pay its rent deposit if new"
+   ],
+   [
+    "Pool",
+    "CGy9nQCidbDWDMix4jMjcAv3fRSyX2HzGtw2KgKRJsE4"
+   ],
+   [
+    "Base mint",
+    "2Q5hipGyjK4Vvd1MGmnSpbvgEJ7DRnNTH8kXt4mSRg16"
+   ],
+   [
+    "Quote mint",
+    "So11111111111111111111111111111111111111112"
+   ],
+   [
+    "Payer",
+    "{SIGNER}"
+   ]
+  ]
+ },
+ "row85-dbc-create-config": {
+  "signer_offset": 5,
+  "screens": [
+   [
+    "Meteora DBC",
+    "Create pool config"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000010000 SOL"
+   ],
+   [
+    "Curve params",
+    "251 bytes, not decoded"
+   ],
+   [
+    "Config",
+    "EsTg13qGadhXnbnN3d13zTnwpdM5sL6qxYC9SpYUepJj"
+   ],
+   [
+    "Fee claimer",
+    "{SIGNER}"
+   ],
+   [
+    "Leftover to",
+    "{SIGNER}"
+   ],
+   [
+    "Quote mint",
+    "So11111111111111111111111111111111111111112"
+   ]
+  ]
+ },
+ "row86-87-dbc-create-pool-first-buy": {
+  "signer_offset": 5,
+  "screens": [
+   [
+    "Meteora DBC",
+    "Create a token on Meteora DBC"
+   ],
+   [
+    "Meteora DBC",
+    "Swap 90000 raw units in for at least 0 out"
+   ],
+   [
+    "Limits",
+    "Also sends 0.000090000 SOL to\nEkpjVLBQNEVFpPLi1wN1cBcd3nEVAeZjbHAY5soe3SUF"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000010000 SOL"
+   ],
+   [
+    "Side effects",
+    "Opens your wSOL account, then closes it: all its SOL returns to you"
+   ],
+   [
+    "Side effects",
+    "Creates your token account for mint\nBiusgfDaBdgZcsCuACvLnK78avSGe1Nyw12U8gmCZwQ8\nYou pay its rent deposit if new"
+   ],
+   [
+    "Name",
+    "\"Yuzucoin\""
+   ],
+   [
+    "Symbol",
+    "\"YUZU\""
+   ],
+   [
+    "URI",
+    "\"https://pinata02.quicknode-ipfs.com/ipfs/ipfs/QmWcH4HZhf8edQnVuBTyi9iNXnuFtSq9xeQpY3WYRqtofk\""
+   ],
+   [
+    "Config",
+    "EsTg13qGadhXnbnN3d13zTnwpdM5sL6qxYC9SpYUepJj"
+   ],
+   [
+    "Creator",
+    "{SIGNER}"
+   ],
+   [
+    "Base mint",
+    "BiusgfDaBdgZcsCuACvLnK78avSGe1Nyw12U8gmCZwQ8"
+   ],
+   [
+    "Quote mint",
+    "So11111111111111111111111111111111111111112"
+   ],
+   [
+    "Pool",
+    "22J6CcEJHvQQGi7aiJfBdQs2TsAGBEmfp7LkQEPdKMk6"
+   ],
+   [
+    "Base mint",
+    "BiusgfDaBdgZcsCuACvLnK78avSGe1Nyw12U8gmCZwQ8"
+   ],
+   [
+    "Quote mint",
+    "So11111111111111111111111111111111111111112"
+   ],
+   [
+    "Payer",
+    "{SIGNER}"
+   ]
+  ]
+ },
+ "row101-paperacid-deposit": {
+  "signer_offset": 4,
+  "screens": [
+   [
+    "Perpetual Reserve",
+    "Deposit 29180044 millionths of coin 1 (zero USDC, one USDPR) to your Reserve account"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000005000 SOL"
+   ],
+   [
+    "Credit custody",
+    "3TdotBX6FhWEB9CNuc2hc1UV8BXzD7EpZKomcd6LwoPr"
+   ],
+   [
+    "USDC from",
+    "G1X2GPPpFoE5ETcSWh1Krn6AS83EcS9sQkpVmoWFCYpH"
+   ],
+   [
+    "USDPR from",
+    "5wGT3G4sHNwtrArbUGBMvskPbtz5RrCDi5CcxC8rQwiR"
+   ],
+   [
+    "USDC vault",
+    "6Cn89HKAFY4WshiRRz1xyJdkwbD1rR86po7AN1quHZDr"
+   ]
+  ]
+ },
+ "row106-paperacid-bundle": {
+  "signer_offset": 4,
+  "screens": [
+   [
+    "TESTONLY Reserve",
+    "Op 0ea36ee0"
+   ],
+   [
+    "TESTONLY Reserve",
+    "Op 03a4c06a"
+   ],
+   [
+    "Perpetual Reserve",
+    "Deposit 2000000 millionths of coin 0 (zero USDC, one USDPR) to your Reserve account"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000005000 SOL"
+   ],
+   [
+    "Raw u64",
+    "20000000"
+   ],
+   [
+    "Account 0",
+    "{SIGNER}"
+   ],
+   [
+    "Account 0",
+    "{SIGNER}"
+   ],
+   [
+    "Credit custody",
+    "3eMVHAN5hcwX4kkJq6Vjow4d7jLgQqSvsZ5hNEecPK6H"
+   ],
+   [
+    "USDC from",
+    "Ai9oTeo8v3cZvGUseahpXVDa9f7iVK1XhrSVaDUZe6tp"
+   ],
+   [
+    "USDPR from",
+    "BvgeP4u9X8Sdwoow1kfBq3bAJ63g62MH7jhnLhVmUG1f"
+   ],
+   [
+    "USDC vault",
+    "6Cn89HKAFY4WshiRRz1xyJdkwbD1rR86po7AN1quHZDr"
+   ]
+  ]
+ },
+ "row107-raydium-usdc-to-usdpr-plus-deposit": {
+  "signer_offset": 4,
+  "screens": [
+   [
+    "Raydium CPMM",
+    "Swap up to 2 USDC for exactly 2.157111 USDPR"
+   ],
+   [
+    "Limits",
+    "You spend at most\n2 USDC\nEPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+   ],
+   [
+    "Limits",
+    "You receive\n2.157111 USDPR\nF2wxssLqsvoEDPk9RG7gds2UQn8jbjLHAZwe9vySxrBn"
+   ],
+   [
+    "Perpetual Reserve",
+    "Deposit 2157111 millionths of coin 1 (zero USDC, one USDPR) to your Reserve account"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000005000 SOL"
+   ],
+   [
+    "Side effects",
+    "Creates your token account for mint\nF2wxssLqsvoEDPk9RG7gds2UQn8jbjLHAZwe9vySxrBn\nYou pay its rent deposit if new"
+   ],
+   [
+    "Pool",
+    "3ApmUxkEnw2wBYBf6ZV3pdzgjiKjdzRGV6PrLu5kp2TR"
+   ],
+   [
+    "Credit custody",
+    "7FGx1qBjFhDSK7nojJ58YF81YomtiHfQub6gBFNm7fwu"
+   ],
+   [
+    "USDC from",
+    "DtAKAvmpdth9JM5Usw8MtEpcUxcJJF1YML3NBnp7gvF3"
+   ],
+   [
+    "USDPR from",
+    "2A7QQPq4LyZa1LFNmpeiMeRRJdgxAAxDa855xLqSnDsn"
+   ],
+   [
+    "USDC vault",
+    "6Cn89HKAFY4WshiRRz1xyJdkwbD1rR86po7AN1quHZDr"
+   ]
+  ]
+ },
+ "row95-98-private-transfer-and-close": {
+  "signer_offset": 36,
+  "screens": [
+   [
+    "Token-2022",
+    "Private transfer; AMOUNT HIDDEN"
+   ],
+   [
+    "ZK ElGamal proof",
+    "Close proof context; rent refunded"
+   ],
+   [
+    "ZK ElGamal proof",
+    "Close proof context; rent refunded"
+   ],
+   [
+    "ZK ElGamal proof",
+    "Close proof context; rent refunded"
+   ],
+   [
+    "Record",
+    "Close record; rent refunded"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000010000 SOL\npaid by\nH2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Equality off",
+    "0"
+   ],
+   [
+    "Validity off",
+    "0"
+   ],
+   [
+    "Range off",
+    "0"
+   ],
+   [
+    "From account",
+    "HQSDZQgFTQkQBTE9DZ68TnXqGSVJgQ9dbYZjnCdko2bh"
+   ],
+   [
+    "Mint",
+    "7Qix6Wn2sNY5gaBN7XW6jSfoGYvwFi6UXrhAnSouujV7"
+   ],
+   [
+    "To account",
+    "BiA5Mtc4sqXfUmBaDsXQk6UZncCTVwpzZWjzbcY3Qrb6"
+   ],
+   [
+    "Authority",
+    "{SIGNER}"
+   ],
+   [
+    "Context state",
+    "Ch28DQgPm6L99mGeoTTUj8abQyamXSaxLsoNLEwF7YyC"
+   ],
+   [
+    "Rent goes to",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Context state",
+    "E5xjoBiDKX9KLk8wZc1Ji57jwYe9rMKXvzRmnEXctMw1"
+   ],
+   [
+    "Rent goes to",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Context state",
+    "HENmLJKyyZNJK4JHuJToWcxuXDEe8wCQaKijV2Ycmnxf"
+   ],
+   [
+    "Rent goes to",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Record account",
+    "9C7tD5BrXWZqn2WRyo6nFScFXVirdCiyckdXhcaeSiCd"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Rent goes to",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ]
+  ]
+ },
+ "row97-stage-range-proof": {
+  "signer_offset": 36,
+  "screens": [
+   [
+    "Record",
+    "Stage proof bytes in a record account (no funds move)"
+   ],
+   [
+    "ZK ElGamal proof",
+    "Check a private-balance range proof (no funds move)"
+   ],
+   [
+    "New account",
+    "{SIGNER}"
+   ],
+   [
+    "Funded by",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Funding",
+    "0.001094375 SOL"
+   ],
+   [
+    "Owned by program",
+    "ZkE1Gama1Proof11111111111111111111111111111"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000010000 SOL\npaid by\nH2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Record data",
+    "262 bytes, not decoded"
+   ],
+   [
+    "Record account",
+    "9C7tD5BrXWZqn2WRyo6nFScFXVirdCiyckdXhcaeSiCd"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Proof ref",
+    "4 bytes, not decoded"
+   ],
+   [
+    "Proof record",
+    "9C7tD5BrXWZqn2WRyo6nFScFXVirdCiyckdXhcaeSiCd"
+   ],
+   [
+    "Context state",
+    "{SIGNER}"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ]
+  ]
+ },
+ "row97-stage-equality-proof": {
+  "signer_offset": 36,
+  "screens": [
+   [
+    "ZK ElGamal proof",
+    "Check a private-balance proof (no funds move)"
+   ],
+   [
+    "New account",
+    "{SIGNER}"
+   ],
+   [
+    "Funded by",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Funding",
+    "0.000744175 SOL"
+   ],
+   [
+    "Owned by program",
+    "ZkE1Gama1Proof11111111111111111111111111111"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000010000 SOL\npaid by\nH2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Proof",
+    "320 bytes, not decoded"
+   ],
+   [
+    "Context state",
+    "{SIGNER}"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ]
+  ]
+ },
+ "row97-stage-validity-proof": {
+  "signer_offset": 36,
+  "screens": [
+   [
+    "ZK ElGamal proof",
+    "Check a private-transfer proof (no funds move)"
+   ],
+   [
+    "New account",
+    "{SIGNER}"
+   ],
+   [
+    "Funded by",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Funding",
+    "0.001320975 SOL"
+   ],
+   [
+    "Owned by program",
+    "ZkE1Gama1Proof11111111111111111111111111111"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000010000 SOL\npaid by\nH2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Proof",
+    "544 bytes, not decoded"
+   ],
+   [
+    "Context state",
+    "{SIGNER}"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ]
+  ]
+ },
+ "row91-92-enable-private-balance": {
+  "signer_offset": 68,
+  "screens": [
+   [
+    "Token-2022",
+    "Make room on a token account for private balance"
+   ],
+   [
+    "ZK ElGamal proof",
+    "Check your private-balance key proof (no funds move)"
+   ],
+   [
+    "Token-2022",
+    "Enable private balance on a token account"
+   ],
+   [
+    "New account",
+    "38VBdxgitp117E5pqbpFofiWWunUzCr6bGxHvuAiKJXY"
+   ],
+   [
+    "Funded by",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Funding",
+    "0.000980440 SOL"
+   ],
+   [
+    "Owned by program",
+    "ZkE1Gama1Proof11111111111111111111111111111"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000015000 SOL\npaid by\nH2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Token account",
+    "HQSDZQgFTQkQBTE9DZ68TnXqGSVJgQ9dbYZjnCdko2bh"
+   ],
+   [
+    "Rent payer",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Owner",
+    "{SIGNER}"
+   ],
+   [
+    "Proof",
+    "96 bytes, not decoded"
+   ],
+   [
+    "Context state",
+    "38VBdxgitp117E5pqbpFofiWWunUzCr6bGxHvuAiKJXY"
+   ],
+   [
+    "Authority",
+    "H2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Max credits",
+    "65536"
+   ],
+   [
+    "Proof offset",
+    "0"
+   ],
+   [
+    "Token account",
+    "HQSDZQgFTQkQBTE9DZ68TnXqGSVJgQ9dbYZjnCdko2bh"
+   ],
+   [
+    "Mint",
+    "7Qix6Wn2sNY5gaBN7XW6jSfoGYvwFi6UXrhAnSouujV7"
+   ],
+   [
+    "Proof source",
+    "38VBdxgitp117E5pqbpFofiWWunUzCr6bGxHvuAiKJXY"
+   ],
+   [
+    "Authority",
+    "{SIGNER}"
+   ]
+  ]
+ },
+ "row93-apply-pending-balance": {
+  "signer_offset": 36,
+  "screens": [
+   [
+    "Token-2022",
+    "Make pending private balance spendable"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000010000 SOL\npaid by\nH2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Credit counter",
+    "1"
+   ],
+   [
+    "Token account",
+    "HQSDZQgFTQkQBTE9DZ68TnXqGSVJgQ9dbYZjnCdko2bh"
+   ],
+   [
+    "Authority",
+    "{SIGNER}"
+   ]
+  ]
+ },
+ "row94-deposit-to-private": {
+  "signer_offset": 36,
+  "screens": [
+   [
+    "Token-2022",
+    "Move 200000 base units from public to private balance"
+   ],
+   [
+    "Limits",
+    "You spend\n200000 base units\nof mint 7Qix6Wn2sNY5gaBN7XW6jSfoGYvwFi6UXrhAnSouujV7"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000010000 SOL\npaid by\nH2VDe3w855SmLwUa8JD93MJdXVX9dtZoQEowdhsRN9z6"
+   ],
+   [
+    "Decimals",
+    "2"
+   ],
+   [
+    "Token account",
+    "HQSDZQgFTQkQBTE9DZ68TnXqGSVJgQ9dbYZjnCdko2bh"
+   ],
+   [
+    "Mint",
+    "7Qix6Wn2sNY5gaBN7XW6jSfoGYvwFi6UXrhAnSouujV7"
+   ],
+   [
+    "Authority",
+    "{SIGNER}"
+   ]
+  ]
+ },
+ "row26-lifi-relay-native": {
+  "signer_offset": 5,
+  "screens": [
+   [
+    "LI.FI",
+    "Log a LI.FI tracking id"
+   ],
+   [
+    "Relay",
+    "Deposit 0.018952500 SOL to Relay for a cross-chain order"
+   ],
+   [
+    "Limits",
+    "You spend\n0.018952500 SOL"
+   ],
+   [
+    "Limits",
+    "Also sends 0.000047500 SOL to\n34FKjAdVcTax2DHqV2XnbXa9J3zmyKcFuFKWbcmgxjgm"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000505000 SOL"
+   ],
+   [
+    "LI.FI tx id",
+    "55486157287434844"
+   ],
+   [
+    "Sender",
+    "{SIGNER}"
+   ],
+   [
+    "Depositor",
+    "{SIGNER}"
+   ]
+  ]
+ },
+ "row26-lifi-relay-native-two-fees": {
+  "signer_offset": 5,
+  "screens": [
+   [
+    "LI.FI",
+    "Log a LI.FI tracking id"
+   ],
+   [
+    "Relay",
+    "Deposit 0.004942500 SOL to Relay for a cross-chain order"
+   ],
+   [
+    "Limits",
+    "You spend\n0.004942500 SOL"
+   ],
+   [
+    "Limits",
+    "Also sends 0.000012500 SOL to\n34FKjAdVcTax2DHqV2XnbXa9J3zmyKcFuFKWbcmgxjgm"
+   ],
+   [
+    "Limits",
+    "Also sends 0.000045000 SOL to\n5wBpoiJDC487ENLE6ogmQ8g7qmX94wEV7ZugrbPadNsP"
+   ],
+   [
+    "Limits",
+    "Network fee up to 0.000330000 SOL"
+   ],
+   [
+    "LI.FI tx id",
+    "10195449099654550"
+   ],
+   [
+    "Sender",
+    "{SIGNER}"
+   ],
+   [
+    "Depositor",
+    "{SIGNER}"
+   ]
+  ]
+ }
+}
