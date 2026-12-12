@@ -162,9 +162,9 @@ FLAG_AUTHDATA_ENCRYPTED = 1 << 19
 # them exercise a band the firmware does not use.
 STORAGE_VERSION_BTC_ONLY_BASE = 10000
 
-# The lowest value STORAGE_VERSION_LAST_SHIPPED may ever hold. 7.15 shipped
-# storage V17; that is a fact about the past and cannot become false, so this
-# is a RATCHET and not a version pin. Raise it when a later release actually
+# The lowest value STORAGE_VERSION_LAST_SHIPPED may ever hold. The signed
+# v7.16.0 release wrote storage V20 (v7.14.2 wrote V17); that is a fact about
+# the past and cannot become false, so this is a RATCHET and not a version pin. Raise it when a later release actually
 # ships (the same commit that raises the constant in storage.h); there is no
 # branch on which it needs lowering, and lowering it is the edit this exists to
 # stop.
@@ -178,7 +178,15 @@ STORAGE_VERSION_BTC_ONLY_BASE = 10000
 # LOWERED storage version compile is to lower LAST_SHIPPED to match it, and
 # both numbers live in the same header where one commit reaches both. An
 # independent witness is the only thing that sees it.
-STORAGE_VERSION_LAST_SHIPPED_FLOOR = 17
+STORAGE_VERSION_LAST_SHIPPED_FLOOR = 20
+
+# Versions below STORAGE_VERSION_LAST_SHIPPED that no signed, published release
+# ever wrote. Alpha builds and unpublished 7.15 release candidates wrote 18 and
+# 19, and v7.16.0 went from 17 straight to 20, so they are BURNED in
+# storage_versions.inc while sitting under the shipped mark. Every other
+# version from 1 to STORAGE_VERSION_LAST_SHIPPED reached real devices. This is
+# history too: it may only grow, and only with a version no release wrote.
+NEVER_SHIPPED_VERSIONS = frozenset([18, 19])
 
 MNEMONIC_ALL = " ".join(["all"] * 12)
 LABEL = "storagegate"
@@ -813,6 +821,10 @@ class TestStorageVersionGateSource(unittest.TestCase):
 
     # -- helpers ------------------------------------------------------------
 
+    def _shipped(self):
+        return [v for v in range(1, self.last_shipped + 1)
+                if v not in NEVER_SHIPPED_VERSIONS]
+
     def _arm(self, version):
         arm = self.arms.get(str(version))
         self.assertIsNotNone(
@@ -878,7 +890,8 @@ class TestStorageVersionGateSource(unittest.TestCase):
         """
         self.assertGreaterEqual(
             self.last_shipped, STORAGE_VERSION_LAST_SHIPPED_FLOOR,
-            "STORAGE_VERSION_LAST_SHIPPED is %d, below the %d that 7.15 shipped. "
+            "STORAGE_VERSION_LAST_SHIPPED is %d, below the %d that v7.16.0 "
+            "shipped. "
             "Either a signed release is being un-remembered to make a lowered "
             "STORAGE_VERSION compile, or the ratchet in this file is wrong -- "
             "and only one of those two has ever happened."
@@ -959,8 +972,9 @@ class TestStorageVersionGateSource(unittest.TestCase):
 
         An upgrading device arrives carrying the format written by the release
         it is leaving. STORAGE_VERSION_LAST_SHIPPED is the newest of those, so
-        1..LAST_SHIPPED is the set of formats that exist on real hardware, and
-        every one of them must be read rather than refused. Lose a reader here
+        1..LAST_SHIPPED, less NEVER_SHIPPED_VERSIONS, is the set of formats
+        that exist on real hardware, and every one of them must be read rather
+        than refused. Lose a reader here
         and every wallet carrying that version is erased at boot with no
         prompt, while the build stays green.
 
@@ -968,7 +982,7 @@ class TestStorageVersionGateSource(unittest.TestCase):
         nothing burned, and it is the reason a burned version can never be one
         that shipped -- see test_no_shipped_version_is_burned.
         """
-        for version in range(1, self.last_shipped + 1):
+        for version in self._shipped():
             arm = self._arm(version)
             self.assertTrue(
                 _reads(arm),
@@ -1080,11 +1094,10 @@ class TestStorageVersionGateSource(unittest.TestCase):
         reaches, and STORAGE_VERSION_LAST_SHIPPED_FLOOR keeps that record from
         being quietly walked back.
 
-        A version may only be burned if it lives strictly above the last
-        shipped release: written by an alpha, never by anything signed.
+        A version may only be burned if no signed release wrote it: above the
+        last shipped release, or one of NEVER_SHIPPED_VERSIONS.
         """
-        shipped_and_burned = sorted(
-            v for v in self.burned if v <= self.last_shipped)
+        shipped_and_burned = sorted(set(self.burned) & set(self._shipped()))
         self.assertEqual(
             [], shipped_and_burned,
             "version(s) %s are declared BURNED but are at or below "
