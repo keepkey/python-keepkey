@@ -51,9 +51,12 @@ def _firmware_accepts(program):
     with tempfile.NamedTemporaryFile() as compiled:
         compiled.write(program)
         compiled.flush()
-        return subprocess.call([validator, compiled.name],
-                               stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL) == 0
+        status = subprocess.call([validator, compiled.name],
+                                 stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+        if status not in (0, 1):
+            raise RuntimeError("firmware validator failed with status %d" % status)
+        return status == 0
 
 
 def _requires_firmware(version):
@@ -503,11 +506,18 @@ DEVICE_LIMITS = (
 # Select the expected target independently of the validator being tested.
 # Alpha's extended interpreter can be qualified against the same pinned corpus.
 def _registry_target():
-    profile = os.environ.get("KK_ERC7730_REGISTRY_TARGET", "release")
+    # Alpha's firmware runs the extended interpreter, so it is the default
+    # target here; "release" selects the 7.17 release verifier.
+    profile = os.environ.get("KK_ERC7730_REGISTRY_TARGET", "embedded-scalar")
     if profile == "release":
         return DEVICE_CAPABILITIES, 1297
     if profile == "embedded-scalar":
-        return EXTENDED_CAPABILITIES, 1305
+        # 1305, and Uniswap's V3 Router02 exactInput / exactOutput, whose
+        # tokenPath "params.path.[0:20]" / "[-20:]" the alpha device reads as
+        # an end of the packed path (a bytes token; V3_PATH_LAST for the last).
+        # Of those 1307 formats, the exact 1inch increaseEpoch program
+        # below was withdrawn. Still check the device on all 1450 formats.
+        return EXTENDED_CAPABILITIES, 1306
     raise ValueError("unknown ERC-7730 registry target: " + profile)
 
 
@@ -536,6 +546,7 @@ def test_official_registry_all_calldata_formats_reach_firmware():
     capabilities, expected_signable = _registry_target()
     failures = []
     unsupported = []
+    withdrawn = []
     signable = 0
     checked = 0
     for path in glob.glob(os.path.join(
@@ -564,6 +575,13 @@ def test_official_registry_all_calldata_formats_reach_firmware():
                 # The device verifier and the compiler's capability mirror
                 # must agree on every format, in both directions.
                 reason = device_refusal(program, capabilities)
+                if reason == "revoked catalog program":
+                    withdrawn.append((os.path.basename(path), signature,
+                                      hashlib.sha256(b"\x00" + program).hexdigest()))
+                    with pytest.raises(DeviceCannotExecute, match="revoked catalog program"):
+                        compile_calldata(descriptor, signature,
+                                         deployment["chainId"], deployment["address"],
+                                         capabilities=capabilities)
                 executable = reason is None
                 if _firmware_accepts(program) != executable:
                     raise AssertionError(
@@ -581,6 +599,12 @@ def test_official_registry_all_calldata_formats_reach_firmware():
     # Passing the parser is not signability: only these pass the device's
     # preload capability checks.
     assert signable == expected_signable
+    if capabilities is EXTENDED_CAPABILITIES:
+        assert withdrawn == [("calldata-AggregationRouterV6.json",
+                              "increaseEpoch(uint96 series)",
+                              "327d33798712888f2b1eb1a2ed7eea4b8441a0dee379d327c5c1dbab3ce87433")]
+    else:
+        assert withdrawn == []
 
 
 def test_compiles_official_uniswap_eip712_fixture_through_firmware():
@@ -638,12 +662,16 @@ def test_typed_data_reads_only_its_to_container():
         _firmware_validate(program, refusal)
 
 
-def test_718_typed_data_iterates_one_array_like_calldata():
+def test_717_typed_data_iterates_one_array_like_calldata():
     # Seaport's OrderComponents: each offer item is shown once per element,
     # its amount with that element's token. The calldata iteration rules hold:
     # a field reading another array (or a scalar) inside it is refused.
-    _requires_firmware("7.18.0")
-    # Alpha 7.18 builds before typed iteration report the same version.
+    _requires_firmware("7.17.0")
+    # Alpha 7.17 builds before typed iteration report the same version.
+    reported = common.device_capabilities()
+    if reported is not None and "erc7730-typed-iteration" not in reported:
+        pytest.skip("Staged release tree does not yet provide capability: "
+                    "erc7730-typed-iteration")
     capabilities, _ = _registry_target()
     typed = {
         "types": {
@@ -749,12 +777,16 @@ def _formatter_flags_offset(program, index):
     raise AssertionError("no formatter table")
 
 
-def test_718_settlement_roles_are_a_typed_data_opt_in():
+def test_717_settlement_roles_are_a_typed_data_opt_in():
     # Each field may name its role in an order ("settlement": type, id,
     # amount, to; an item without "to" is given); any role sets header flag
     # SETTLEMENT, which only typed data may carry, and the device then shows
     # what the signer receives, net of what it gives.
-    _requires_firmware("7.18.0")
+    _requires_firmware("7.17.0")
+    reported = common.device_capabilities()
+    if reported is not None and "erc7730-typed-settlement" not in reported:
+        pytest.skip("Staged release tree does not yet provide capability: "
+                    "erc7730-typed-settlement")
     capabilities, _ = _registry_target()
     typed = {
         "types": {
@@ -829,7 +861,7 @@ def test_718_settlement_roles_are_a_typed_data_opt_in():
     enum_program = compile_eip712(descriptor(give_kind="enum"), typed,
                                   capabilities=capabilities)
     _firmware_validate(enum_program, capabilities=capabilities)
-    # No role, no flag: the program is the 7.18 one.
+    # No role, no flag: the program is the 7.17 one.
     plain = compile_eip712(descriptor(roles=False), typed, capabilities=capabilities)
     assert plain[6] == 0
     _firmware_validate(plain, capabilities=capabilities)
@@ -938,7 +970,7 @@ def test_encode_type_finds_struct_dependency_through_every_array_dimension():
         "Group(Person[2][][4] people)Person(string name)")
 
 
-def test_718_embedded_call_in_an_iteration_may_name_one_callee():
+def test_717_embedded_call_in_an_iteration_may_name_one_callee():
     # multicall(bytes[]): every element calls the contract itself (@.to).
     # The callee is one value for every element, not a second array.
     capabilities, _ = _registry_target()
@@ -976,11 +1008,11 @@ def test_718_embedded_call_in_an_iteration_may_name_one_callee():
         "a field reads another array than its iteration")
 
 
-def test_718_constraint_flags_are_formatter_byte_1():
+def test_717_constraint_flags_are_formatter_byte_1():
     # "recipient" (addressName) and "equalsTxValue" (amount, calldata only)
     # set formatter flags RECIPIENT (1) and TX_VALUE (2); the device refuses
     # any other flag on any other formatter, as the mirror does.
-    _requires_firmware("7.18.0")
+    _requires_firmware("7.17.0")
     signature = "order(address receiver,uint256 sell)"
     address = "0x" + "11" * 20
     descriptor = {"display": {"formats": {signature: {
@@ -1022,3 +1054,118 @@ def test_718_constraint_flags_are_formatter_byte_1():
                 {"path": "a", "label": "A", "format": "amount",
                  "params": {"equalsTxValue": True}}]}}}}, typed,
             address=address)
+
+
+TWAP_SIGNATURE = (
+    "createWithContext((address handler,bytes32 salt,"
+    "blob(address sellToken,address buyToken,uint256 partSellAmount) staticInput) params,"
+    "address factory,bytes data,bool dispatch)")
+TWAP_DESCRIPTOR = {"display": {"formats": {TWAP_SIGNATURE: {
+    "intent": "Create CoW TWAP order", "fields": [
+        {"path": "params.handler", "label": "Order type", "format": "addressName"},
+        {"path": "params.staticInput.buyToken", "label": "Buy token", "format": "addressName"},
+        {"path": "params.staticInput.partSellAmount", "label": "Sell per part",
+         "format": "tokenAmount", "params": {"tokenPath": "params.staticInput.sellToken"}}]}}}}
+COMPOSABLE_COW = bytes.fromhex("fdaFc9d1902f4e0b84f65F49f244b32b31013b74")
+
+
+def test_a_bytes_blob_is_plain_bytes_in_the_selector_and_a_tuple_in_paths():
+    # createWithContext((address,bytes32,bytes),address,bytes,bool)
+    program = compile_calldata(TWAP_DESCRIPTOR, TWAP_SIGNATURE, 1, COMPOSABLE_COW,
+                               capabilities=EXTENDED_CAPABILITIES)
+    assert program[38:42] == bytes.fromhex("0d0d9800")
+    assert keccak256(b"createWithContext((address,bytes32,bytes),address,bytes,bool)")[:4] \
+        == program[38:42]
+    assert device_refusal(program, EXTENDED_CAPABILITIES) is None
+
+
+def test_a_bytes_blob_needs_the_target_capability():
+    with pytest.raises(DeviceCannotExecute, match="bytes-as-ABI blob"):
+        compile_calldata(TWAP_DESCRIPTOR, TWAP_SIGNATURE, 1, COMPOSABLE_COW)
+
+
+def test_a_bytes_blob_holds_only_leaf_words():
+    for members in ("(address a,bytes b)", "(address[] a)", "((address a) b)", "()"):
+        with pytest.raises(ValueError):
+            parse_function_signature("f(blob%s x)" % members)
+    with pytest.raises(ValueError):
+        parse_function_signature("f(blob(uint256 a)[] x)")
+
+
+def test_a_bytes_blob_is_decided_by_the_firmware_verifier():
+    program = compile_calldata(TWAP_DESCRIPTOR, TWAP_SIGNATURE, 1, COMPOSABLE_COW,
+                               capabilities=EXTENDED_CAPABILITIES)
+    if os.environ.get("ERC7730_FIRMWARE_VALIDATOR"):
+        assert _firmware_accepts(program)
+        # The same program with the blob's tuple holding a dynamic member, or
+        # with two children, is not a program the device accepts.
+        abi = _abi_offset(program)
+        nodes = struct.unpack(">H", program[abi:abi + 2])[0]
+        kinds = [program[abi + 2 + 9 * i] for i in range(nodes)]
+        blob = kinds.index(10)
+        tuple_index = struct.unpack(">H", program[abi + 2 + 9 * blob + 3:abi + 2 + 9 * blob + 5])[0]
+        first = struct.unpack(">H", program[abi + 2 + 9 * tuple_index + 3:abi + 2 + 9 * tuple_index + 5])[0]
+        dynamic = bytearray(program)
+        dynamic[abi + 2 + 9 * first] = 6          # a bytes member
+        assert not _firmware_accepts(bytes(dynamic))
+        two = bytearray(program)
+        two[abi + 2 + 9 * blob + 5:abi + 2 + 9 * blob + 7] = (2).to_bytes(2, "big")
+        assert not _firmware_accepts(bytes(two))
+        # Its child must be a tuple.
+        not_tuple = bytearray(program)
+        not_tuple[abi + 2 + 9 * tuple_index] = 3
+        assert not _firmware_accepts(bytes(not_tuple))
+
+
+def _abi_offset(program):
+    offset = HEADER_SIZE
+    for _ in range(program[178]):
+        kind = program[offset]
+        length = struct.unpack(">I", program[offset + 1:offset + 5])[0]
+        if kind == 2:
+            return offset + 5
+        offset += 5 + length
+    raise AssertionError("no ABI section")
+
+
+V3_EXACT_INPUT = ("exactInput((bytes path,address recipient,uint256 deadline,"
+                  "uint256 amountIn,uint256 amountOutMinimum) params)")
+
+
+def _v3_path_descriptor(fields):
+    return {"display": {"formats": {V3_EXACT_INPUT: {
+        "intent": "Swap", "fields": fields}}}}
+
+
+def test_alpha_v3_path_formatter_and_path_end_tokens():
+    """uniswapV3Path (kind 16) shows a packed path; a tokenAmount sliced from
+    its first or last 20 bytes names that end as its token (a bytes token is
+    the first; formatter flag V3_PATH_LAST 128 the last, alpha (EXTENDED))."""
+    descriptor = _v3_path_descriptor([
+        {"path": "params.path", "label": "Path", "format": "uniswapV3Path"},
+        {"path": "params.amountIn", "label": "Spend", "format": "tokenAmount",
+         "params": {"tokenPath": "params.path.[0:20]"}},
+        {"path": "params.amountOutMinimum", "label": "Receive at least",
+         "format": "tokenAmount",
+         "params": {"tokenPath": "params.path.[-20:]"}}])
+    contract = "0xe592427a0aece92de3edee1f18e0157c05861564"
+    program = compile_calldata(descriptor, V3_EXACT_INPUT, 1, contract,
+                               capabilities=EXTENDED_CAPABILITIES)
+    assert device_refusal(program, EXTENDED_CAPABILITIES) is None
+    # The release mirror runs kind 16 but not the path-end flags.
+    assert device_refusal(program) == "formatter kind 3 flags are not executed"
+    if os.environ.get("ERC7730_FIRMWARE_VALIDATOR"):
+        assert _firmware_accepts(program)
+    # A slice of anything but a bytes path stays a slice step (not executed).
+    other = _v3_path_descriptor([
+        {"path": "params.amountIn", "label": "Spend", "format": "tokenAmount",
+         "params": {"tokenPath": "params.recipient.[0:20]"}}])
+    with pytest.raises(DeviceCannotExecute):
+        compile_calldata(other, V3_EXACT_INPUT, 1, contract,
+                         capabilities=EXTENDED_CAPABILITIES)
+    # uniswapV3Path takes bytes only.
+    wrong = _v3_path_descriptor([
+        {"path": "params.recipient", "label": "Path", "format": "uniswapV3Path"}])
+    with pytest.raises(DeviceCannotExecute):
+        compile_calldata(wrong, V3_EXACT_INPUT, 1, contract,
+                         capabilities=EXTENDED_CAPABILITIES)

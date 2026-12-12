@@ -21,6 +21,7 @@
 
 from __future__ import print_function
 
+import contextlib
 import unittest
 import config
 import time
@@ -130,6 +131,9 @@ class KeepKeyTest(unittest.TestCase):
             self.client.set_debuglink(debug_transport)
         else:
             self.client = KeepKeyClient(transport)
+        # A cleanup, not tearDown: it also runs when setUp skips or fails,
+        # which otherwise leaks both UDP sockets (select() breaks past 1024).
+        self.addCleanup(lambda: self.client.close())
         self.client.set_tx_api(tx_api.TxApiBitcoin)
 
         # Per-test screenshot directory (unittest runner — conftest.py handles pytest)
@@ -197,9 +201,6 @@ class KeepKeyTest(unittest.TestCase):
         self.client.load_device_by_mnemonic(mnemonic=self.mnemonic12, pin=self.pin4, passphrase_protection=True, label='test', language='english')
         reset_screenshot_capture(self.client)
 
-    def tearDown(self):
-        self.client.close()
-
     def assert_shows_address(self, call, expected):
         """Run `call`, a show_display request, and assert one of the screens
         it confirms shows ALL of `expected` -- a known vector or the
@@ -264,18 +265,26 @@ class KeepKeyTest(unittest.TestCase):
         if version < semver.VersionInfo.parse(ver_required):
             self.skipTest("Firmware version " + ver_required + " or higher is required to run this test")
 
-    def advertises_groestlcoin(self):
-        """Read both networks from the full coin table during 7.17 staging."""
+    def advertised_coin_names(self):
         table = self.client.call(messages_pb2.GetCoinTable())
         self.assertGreater(table.chunk_size, 0)
-        networks = {"Groestlcoin", "GRS Testnet"}
-        found = set()
+        names = set()
         for start in range(0, table.num_coins, table.chunk_size):
             end = min(start + table.chunk_size, table.num_coins)
             chunk = self.client.call(messages_pb2.GetCoinTable(start=start, end=end))
-            found.update(coin.coin_name for coin in chunk.table if coin.coin_name in networks)
-            if found == networks:
-                return True
+            names.update(coin.coin_name for coin in chunk.table)
+        return names
+
+    def requires_eos(self):
+        if "EOS" not in self.advertised_coin_names():
+            self.skipTest("Firmware does not advertise native EOS")
+
+    def advertises_groestlcoin(self):
+        """Read both networks from the full coin table during 7.17 staging."""
+        networks = {"Groestlcoin", "GRS Testnet"}
+        found = self.advertised_coin_names() & networks
+        if found == networks:
+            return True
         self.assertFalse(found, "Groestlcoin mainnet and testnet must retire together")
         return False
 
@@ -323,6 +332,20 @@ class KeepKeyTest(unittest.TestCase):
         reported = self.firmware_capabilities()
         if reported is not None and capability in reported:
             self.skipTest("Firmware provides capability: " + capability)
+
+    @contextlib.contextmanager
+    def declining_unverified(self):
+        """Say no on the "NOT VERIFIED" warning and yes everywhere else.
+        Firmware without unverified-tx-confirm never shows it and refuses by
+        itself."""
+        debug = self.client.debug
+        press = debug.press_button
+        debug.press_button = lambda yes: press(
+            yes and not debug.read_confirm_text()[0].startswith("NOT VERIFIED"))
+        try:
+            yield
+        finally:
+            debug.press_button = press
 
     def requires_taproot(self):
         """Skip unless the firmware reports taproot support.

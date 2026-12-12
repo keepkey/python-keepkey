@@ -1538,6 +1538,12 @@ class ProtocolMixin(object):
         self.init_device()  # Re-read features
         return ret
 
+    @field('message')
+    @expect(proto.Success)
+    def set_pin_failure_limit(self, attempts):
+        """Erase the wallet after `attempts` consecutive wrong PINs (0 = off)."""
+        return self.call(proto.SetPinFailureLimit(attempts=attempts))
+
     @expect(proto.MessageSignature)
     def sign_message(self, coin_name, n, message, script_type=types.SPENDADDRESS):
         n = self._convert_prime(n)
@@ -1664,7 +1670,16 @@ class ProtocolMixin(object):
             if not res.details.tx_hash:
                 current_tx = txes[None]
             else:
-                current_tx = txes[bytes(res.details.tx_hash)]
+                tx_hash = bytes(res.details.tx_hash)
+                if tx_hash not in txes:
+                    # Not prefetched: a SegWit or forced-BIP143 input. Firmware
+                    # 7.17 streams these with two or more inputs to prove each
+                    # amount; older firmware never asks.
+                    if not self.tx_api:
+                        raise Exception('TX_API not defined')
+                    txes[tx_hash] = self.tx_api.get_tx(
+                        binascii.hexlify(tx_hash).decode('utf-8'))
+                current_tx = txes[tx_hash]
 
             if res.request_type == types.TXMETA:
                 msg = types.TransactionType()
@@ -1907,10 +1922,11 @@ class ProtocolMixin(object):
                        token_recipient_owner=None):
         """Sign a Solana transaction with optional display metadata.
 
-        ``token_recipient_owner`` contains candidate 32-byte SPL token-account
-        owners (for example an x402 ``payTo`` address). Firmware only displays
-        a candidate after deriving its associated token account and matching
-        the destination present in the signed TransferChecked instruction.
+        ``token_recipient_owner`` contains candidate 32-byte wallet addresses
+        (for example an x402 ``payTo`` address). In a verified TransferChecked
+        review, firmware displays a wallet when its derived token account
+        matches the signed destination. The send prompt includes that
+        destination.
         """
         return self.call(solana_proto.SolanaSignTx(
             address_n=address_n,
