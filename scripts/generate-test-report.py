@@ -960,6 +960,52 @@ SECTIONS = [
           'Enter a non-BIP-39 word ("zz") during cipher recovery with enforce_wordlist=True. '
           'Firmware must reject immediately with Failure instead of silently accepting.',
           ['Wordlist rejection warning']),
+         ('C32', 'test_msg_setpinfailurelimit', 'test_needs_a_pin',
+          'PIN attempt limit needs a PIN',
+          'Without a PIN there is nothing to count, so the device refuses the policy.',
+          []),
+         ('C33', 'test_msg_setpinfailurelimit', 'test_rejects_limit_above_max',
+          'PIN attempt limit range',
+          'A limit above 16 is refused before any screen; 16 and 0 (off) are accepted after the '
+          'owner confirms and enters the current PIN.',
+          []),
+         ('C34', 'test_msg_setpinfailurelimit', 'test_limit_reached_wipes_and_last_try_needs_the_button',
+          'Wrong PINs up to the limit erase the wallet',
+          'With a limit of 2, one wrong PIN leaves the wallet. The try that would erase it first asks '
+          'for the button; declining takes no attempt. A second wrong PIN erases the wallet.',
+          []),
+         ('C35', 'test_msg_setpinfailurelimit', 'test_declined_change_keeps_the_policy',
+          'Declined change keeps the limit',
+          'A limit change the owner declines on the device leaves the stored limit in force.',
+          []),
+         ('C36', 'test_msg_setpinfailurelimit', 'test_turned_off_never_wipes',
+          'Limit turned off never erases',
+          'After the limit is set to 0, wrong PINs only count toward the usual delay and the correct '
+          'PIN still unlocks the wallet.',
+          []),
+         ('C37', 'test_msg_wipecode_setup', 'test_wipe_code_needs_initialized_device',
+          'Duress PIN needs a wallet',
+          'An empty device can hold a PIN, but ChangeWipeCode on it is refused with '
+          '"Device not initialized" before any screen. A duress PIN set there would guard '
+          'nothing and could equal the PIN later chosen for the new wallet.',
+          []),
+         ('C38', 'test_msg_wipecode_setup', 'test_setup_pin_equal_to_pre_setup_wipe_code_unlocks',
+          'New wallet PIN never erases the wallet',
+          'PIN set on an empty device, a duress PIN attempted, then a new wallet created with '
+          'the attempted duress PIN as its PIN. Entering that PIN must unlock the wallet. '
+          'Setup always starts the wallet with no duress PIN; RC12 erased the wallet here.',
+          []),
+         ('C39', 'test_msg_features_pin_failures', 'test_absent_without_pin',
+          'No PIN, no failure count',
+          'With no PIN set, GetFeatures and Initialize leave Features.pin_failures out.',
+          []),
+         ('C40', 'test_msg_features_pin_failures',
+          'test_counts_wrong_pins_and_resets_on_correct_pin',
+          'Failed PINs are readable before the PIN',
+          'Features.pin_failures is 0 after setup, 1 and 2 after two wrong PINs, and 0 again '
+          'after the correct PIN. Reading it never asks for the PIN, so a host can warn about '
+          'the 2^N second wait before it starts.',
+          []),
      ]),
 
     ('K', 'Seed Generation Hardening (7.15.0+)', '7.15.0',
@@ -1299,7 +1345,7 @@ SECTIONS = [
           'Simple value transfer with no contract data. Device shows recipient + amount + gas.',
           ['ETH send confirmation']),
          ('E2b', 'test_msg_ethereum_signtx', 'test_ethereum_unichain_amounts_read_eth',
-          'Unichain amounts in ETH (7.18)',
+          'Unichain amounts in ETH (7.17)',
           'A 1.5 ETH send on Unichain (chain 130). The value and the fee read ETH, as on '
           'Optimism, Base and Arbitrum, instead of a fee in Wei, and the last screen is titled '
           '"Tx on Unichain".',
@@ -1336,7 +1382,7 @@ SECTIONS = [
          ('E8', 'test_msg_ethereum_message', 'test_ethereum_sign_bytes',
           'Sign raw bytes', 'Signs arbitrary bytes (displayed as hex on OLED).', []),
          ('E8b', 'test_msg_ethereum_message', 'test_ethereum_sign_safe_tx_hash_shows_hex',
-          'Safe safeTxHash shown as 0x hex (7.18)',
+          'Safe safeTxHash shown as 0x hex (7.17)',
           'A real Safe safeTxHash signed with eth_sign. Bytes that are not text are shown as 0x hex '
           'under "Sign Binary Message", as Safe{Wallet} prints the hash, instead of C-escaped '
           'bytes. The signature equals 7.16.0\'s.',
@@ -1614,28 +1660,12 @@ SECTIONS = [
     # Binance Chain (BNB) - REMOVED: chain deprecated, beacon chain shut down 2024.
     # Tests remain in python-keepkey but excluded from report.
 
-    ('O', 'EOS', '7.0.0',
-     'EOS chain support with action-based transaction model. Unlike UTXO or account-based chains, EOS '
-     'transactions contain a list of actions, each targeting a specific smart contract. The device '
-     'displays each action individually for user review. Covers the core eosio system actions: token '
-     'transfers, CPU/NET bandwidth delegation, block producer voting, and account authority management '
-     '(updateauth, linkauth, newaccount). EOS uses a unique account name system (12-char names) instead '
-     'of addresses.',
+    ('O', 'Native EOS retirement', '7.0.0',
+     'Alpha firmware retires native EOS. Historical devices advertising EOS retain their signing tests.',
+     ['Coin table omits EOS and the device refuses its public-key, signing, and continuation commands.'],
      [
-         'PUBKEY: Derive EOS public key from m/44\'/194\'/0\'/0/0 (EOS format with EOS prefix)',
-         'SIGN TX: Host sends action list -> device displays each action with contract + data -> signs',
-         'STAKING: delegatebw/undelegatebw for CPU/NET resource management',
-         'GOVERNANCE: voteproducer to select block producers',
-     ],
-     [
-         ('O1', 'test_msg_eos_getpublickey', 'test_trezor',
-          'Derive EOS public key', 'EOS public key from m/44\'/194\'/0\'/0/0.', []),
-         ('O2', 'test_msg_eos_signtx', 'test_transfer',
-          'Sign EOS transfer', 'eosio.token::transfer action.', []),
-         ('O3', 'test_msg_eos_signtx', 'test_delegatebw',
-          'Delegate bandwidth', 'CPU/NET resource staking.', []),
-         ('O4', 'test_msg_eos_signtx', 'test_voteproducer',
-          'Vote for producer', 'Block producer voting.', []),
+         ('O1', 'test_msg_eos_getpublickey', 'test_retired_eos_commands_are_refused',
+          'Retired EOS wire commands', 'Each native EOS request receives an unexpected-message failure.', []),
      ]),
 
     ('W', 'Nano', '7.0.0',
@@ -2243,12 +2273,12 @@ SECTIONS = [
           'test_solana_sign_x402_zero_lut_usdc_payment',
           'x402 zero-LUT v0 USDC payment is hardware verified',
           'The sponsor pays fees while the KeepKey key authorizes TransferChecked. The device '
-          'renders 0.002 USDC from firmware-owned mint metadata, derives ATA(payTo, mint) '
-          'offline, and displays the merchant owner only after it matches the signed '
-          'destination token account. The required x402 uniqueness memo is also displayed; '
+          'renders 0.002 USDC from firmware-owned mint metadata and shows the wallet '
+          'when its derived token account matches the signed destination. The send prompt '
+          'includes the full destination token account. The required x402 uniqueness memo is displayed; '
           'AdvancedMode stays OFF.',
-          ['Compute budget', 'Known USDC mint', 'Verified recipient owner',
-           '0.002 USDC', 'x402 memo']),
+          ['Compute budget', 'Known USDC mint', 'Token account derived for wallet',
+           'Send 0.002 USDC to the destination token account', 'x402 memo']),
          # KKSOLSW1 -- the answer to S24. A v0 tx whose accounts live in a
          # lookup table cannot be resolved on-device, so today the device signs
          # accounts it never showed. These four are the additive invariant
@@ -2361,21 +2391,21 @@ SECTIONS = [
          ('T5', 'test_msg_tron_signtx', 'test_tron_sign_missing_fields_rejected',
           'Missing fields rejected', 'Incomplete transaction data is refused.', []),
          ('T6', 'test_msg_tron_signtx', 'test_tron_usdt_unlimited_approve_names_spender',
-          'USDT unlimited approve (7.18)',
+          'USDT unlimited approve (7.17)',
           'Real mainnet approve(spender, 2^256-1) on USDT. AdvancedMode off: the device names the '
           'full spender and says UNLIMITED, then the energy fee limit.',
           ['UNLIMITED approval', 'Energy fee limit']),
          ('T7', 'test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount',
-          'USDT approve with an amount (7.18)',
+          'USDT approve with an amount (7.17)',
           'Real mainnet approve of 100 USDT whose address word carries the 0x41 prefix. Spender and '
           'amount are shown in USDT units.',
           ['TRC-20 Approve', 'Energy fee limit']),
          ('T8', 'test_msg_tron_signtx', 'test_tron_freeze_v2',
-          'Stake 2.0 freeze (7.18)',
+          'Stake 2.0 freeze (7.17)',
           'Real mainnet FreezeBalanceV2: amount in TRX and the resource (ENERGY).',
           ['TRON Stake']),
          ('T9', 'test_msg_tron_signtx', 'test_tron_vote_witness',
-          'Vote for SRs (7.18)',
+          'Vote for SRs (7.17)',
           'Real mainnet VoteWitness with three votes: a summary that it replaces current votes, '
           'then one screen per SR with its full address and vote count.',
           ['TRON Vote', 'Vote 1/3', 'Vote 2/3', 'Vote 3/3']),
@@ -2867,7 +2897,7 @@ SECTIONS = [
           'list is the assertion.',
           []),
      ]),
-    ('SAFE', 'Authenticated Safe typed calls', '7.18.0',
+    ('SAFE', 'Authenticated Safe typed calls', '7.17.0',
      'Full firmware with authenticated Safe typed calls reviews the transfer inside a Safe owner approval.',
      ['The signed EIP-712 digest covers the original Safe transaction.'],
      [
@@ -2901,10 +2931,10 @@ SECTIONS = [
           'Send the full balance', 'The zero-amount output is reviewed explicitly and both outputs are scanned.',
           ['Recipient', 'Zero-amount output', 'Fee and total']),
      ]),
-    ('AN', 'Certified Names - Who An Approval Or Send Goes To', '7.18.0',
+    ('AN', 'Certified Names - Who An Approval Or Send Goes To', '7.17.0',
      'An approval hands a contract the right to move the user\'s tokens, and the device can only '
-     'show that contract as forty hex characters. From 7.18 a name record certified by KeepKey '
-     '(a 0x06 record from a ClearSign ceremony, signed under the root every 7.18 build embeds) '
+     'show that contract as forty hex characters. From 7.17 a name record certified by KeepKey '
+     '(a 0x06 record from a ClearSign ceremony, signed under the root every 7.17 build embeds) '
      'can name that address. The device checks the record, and only when it names exactly the '
      'spender of a native approve, or the recipient of a token transfer or plain send, on this '
      'chain does it add one screen with the name and who vouched for it. The address screens '
@@ -3407,8 +3437,8 @@ SECTIONS = [
          '  memo, is selector-bound and firmware-validated.',
          '- Official Uniswap Router02 signed transaction and Permit2 typed-data fixtures bind the',
          '  expected selector, target, chain, typeHash and domain constraints.',
-         '- Every one of 1,450 calldata formats exposed after bounded include expansion in the',
-         '  official ERC-7730 registry compiles and reaches the firmware catalog verifier.',
+         '- The pinned ERC-7730 registry covers 1,450 calldata formats. The compiler refuses',
+         '  10 beyond device limits. The verifier checks the remaining 1,440 programs.',
          '- Deep ParaSwap Augustus multiSwap/megaSwap definitions exercise depths 9 and 11 while',
          '  the compacted signing workflow remains exactly 4,096 bytes of fixed SRAM.',
          '- The SDK/Vault consumer path accepts the same signed catalog on ethSignTransaction and',
@@ -3453,7 +3483,7 @@ SECTIONS = [
      [
          ('ER1', 'test_erc7730_compiler',
           'test_official_registry_all_calldata_formats_reach_firmware',
-          'All 1,450 official calldata formats reach firmware',
+          'Check all 1,450 official calldata formats against device limits',
           'Recursively merges bounded includes, compiles every applicable registry format and '
           'feeds each complete canonical program through the firmware catalog verifier.', []),
          ('ER2', 'test_erc7730_compiler',
@@ -3565,8 +3595,8 @@ SECTIONS = [
       '  iterated at a time. Condition "optional" only, and it always shows.',
       '- Refused: slices, packed words, never/ifIn/ifNotIn/mustMatch/ifEmpty, nested',
       '  iteration, ABIs deeper than 8. The compiler omits visible:never fields.',
-      '- Official registry (pinned 9f37816a): 1,326 of 1,450 calldata formats pass the',
-      '  device\'s preload checks (asserted in lockstep by test_erc7730_compiler).',
+      '- Alpha accepts 1,306 of 1,450 registry formats at pin 9f37816a. The firmware',
+      '  and compiler both reject the withdrawn 1inch increaseEpoch program.',
       '',
       'WHERE EACH FACT COMES FROM:',
       '- Values: decoded on device from the signed calldata, replayed and hash-checked on',
@@ -3628,7 +3658,7 @@ SECTIONS = [
           ['Signer alias, token address and native-unit amount']),
          ('EX8b', 'test_msg_ethereum_erc7730_runtime',
           'test_native_placeholder_alias_reads_as_the_native_coin',
-          'The zero address aliased native reads as the coin (7.18)',
+          'The zero address aliased native reads as the coin (7.17)',
           "When the signer's alias set names the zero address native (a Safe's gas token), the amount reads '10 ETH' with no signer-mapping note. Not aliased, the zero address stays an unknown token.",
           ['Zero-address alias shown as 10 ETH']),
          ('EX9', 'test_msg_ethereum_erc7730_runtime',
@@ -3906,17 +3936,30 @@ _TEST_MIN_VERSION = {
     ('test_msg_solana_schema_v2',
      'test_certified_soltoshi_join_ignores_blind_sign_policy'): '7.16.0',
     ('test_msg_tron_signtx',
-     'test_tron_usdt_unlimited_approve_names_spender'): '7.18.0',
-    ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.18.0',
-    ('test_msg_tron_signtx', 'test_tron_freeze_v2'): '7.18.0',
-    ('test_msg_tron_signtx', 'test_tron_vote_witness'): '7.18.0',
+     'test_tron_usdt_unlimited_approve_names_spender'): '7.17.0',
+    ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.17.0',
+    ('test_msg_tron_signtx', 'test_tron_freeze_v2'): '7.17.0',
+    ('test_msg_tron_signtx', 'test_tron_vote_witness'): '7.17.0',
     ('test_msg_ethereum_message',
-     'test_ethereum_sign_safe_tx_hash_shows_hex'): '7.18.0',
-    ('test_msg_ethereum_signtx', 'test_ethereum_unichain_amounts_read_eth'): '7.18.0',
+     'test_ethereum_sign_safe_tx_hash_shows_hex'): '7.17.0',
+    ('test_msg_ethereum_signtx', 'test_ethereum_unichain_amounts_read_eth'): '7.17.0',
     ('test_msg_ethereum_erc7730_runtime',
-     'test_native_placeholder_alias_reads_as_the_native_coin'): '7.18.0',
+     'test_native_placeholder_alias_reads_as_the_native_coin'): '7.17.0',
     ('test_msg_eip712_streaming',
      'test_real_safe_multisend_approve_names_weth'): '7.16.0',
+    ('test_msg_setpinfailurelimit', 'test_needs_a_pin'): '7.17.0',
+    ('test_msg_setpinfailurelimit', 'test_rejects_limit_above_max'): '7.17.0',
+    ('test_msg_setpinfailurelimit',
+     'test_limit_reached_wipes_and_last_try_needs_the_button'): '7.17.0',
+    ('test_msg_setpinfailurelimit', 'test_declined_change_keeps_the_policy'): '7.17.0',
+    ('test_msg_setpinfailurelimit', 'test_turned_off_never_wipes'): '7.17.0',
+    ('test_msg_wipecode_setup',
+     'test_wipe_code_needs_initialized_device'): '7.17.0',
+    ('test_msg_wipecode_setup',
+     'test_setup_pin_equal_to_pre_setup_wipe_code_unlocks'): '7.17.0',
+    ('test_msg_features_pin_failures', 'test_absent_without_pin'): '7.17.0',
+    ('test_msg_features_pin_failures',
+     'test_counts_wrong_pins_and_resets_on_correct_pin'): '7.17.0',
 }
 
 # Intermediate release-stack trees deliberately omit controls that land in a
@@ -3954,6 +3997,7 @@ _MODULE_CAPABILITY = {
     'test_msg_monero_sign_stream': 'monero-signing',
     'test_msg_ethereum_erc7730_runtime': 'erc7730-runtime-review',
     'test_msg_ethereum_certified_contacts': 'certified-contacts',
+    'test_msg_native_certified_contacts': 'certified-contacts-all-chains',
 }
 
 
@@ -4267,7 +4311,7 @@ def screenshot_test_list(fw_version):
 # version-blind set would fail every older-firmware run for a module that
 # legitimately cannot exist yet.
 MUST_RUN_MODULES = {
-    'test_msg_ethereum_erc7730_safe': '7.18.0',
+    'test_msg_ethereum_erc7730_safe': '7.17.0',
     'test_msg_monero_getaddress': '7.15.0',
     'test_msg_monero_getwatchkey': '7.15.0',
     'test_msg_monero_key_image': '7.15.0',
@@ -4293,7 +4337,7 @@ MUST_RUN_MODULES = {
     # Certified contacts: every row in section AB.
     'test_msg_ethereum_certified_contacts': '7.15.0',
     # Certified names: every row in section AN.
-    'test_msg_ethereum_approve_names': '7.18.0',
+    'test_msg_ethereum_approve_names': '7.17.0',
 }
 
 # A module can be mandatory for the regular product while being intentionally
@@ -4378,10 +4422,10 @@ RETIRED_FROM[('test_msg_ethereum_erc20_uniswap_liquidity',
 
 # These four rows share a module with older TRON tests that have their own gates.
 MUST_RUN_TESTS = {
-    ('test_msg_tron_signtx', 'test_tron_usdt_unlimited_approve_names_spender'): '7.18.0',
-    ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.18.0',
-    ('test_msg_tron_signtx', 'test_tron_freeze_v2'): '7.18.0',
-    ('test_msg_tron_signtx', 'test_tron_vote_witness'): '7.18.0',
+    ('test_msg_tron_signtx', 'test_tron_usdt_unlimited_approve_names_spender'): '7.17.0',
+    ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.17.0',
+    ('test_msg_tron_signtx', 'test_tron_freeze_v2'): '7.17.0',
+    ('test_msg_tron_signtx', 'test_tron_vote_witness'): '7.17.0',
 }
 
 
