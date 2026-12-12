@@ -35,6 +35,8 @@ from test_msg_zcash_sign_pczt_device import (
 
 H = 0x80000000
 ZEC_PATH = [H + 44, H + 133, H, 0, 0]
+# Firmware 7.17's limit (ZCASH_MAX_TRANSPARENT_INPUTS); 8 before that.
+MAX_TRANSPARENT_INPUTS = 16
 P2PKH_SCRIPT = b'\x76\xa9\x14' + b'\x23' * 20 + b'\x88\xac'
 EMPTY_SAPLING_DIGEST = hashlib.blake2b(
     b'', digest_size=32, person=b'ZTxIdSaplingHash').digest()
@@ -122,10 +124,9 @@ class TestZcashTransparentShielding(common.KeepKeyTest):
     def setUp(self):
         super().setUp()
         # Bitcoin-only builds have no Zcash (KK_ZCASH_PRIVACY OFF); the device
-        # correctly answers "Unknown message". skipTest in setUp bypasses
-        # tearDown, so close the transport via a cleanup instead.
+        # correctly answers "Unknown message". (KeepKeyTest closes the client
+        # in a cleanup, which also runs when setUp skips.)
         if self.client.features.firmware_variant in ("KeepKeyBTC", "EmulatorBTC"):
-            self.addCleanup(self.client.close)
             self.skipTest("Zcash is not in the bitcoin-only firmware")
         # These tests assert the final ZIP-244 wire contract, which ships from
         # 7.15.0. 7.14.x releases answer "Unknown message" to ZcashSignPCZT,
@@ -136,12 +137,8 @@ class TestZcashTransparentShielding(common.KeepKeyTest):
         # empty, so requires_message would not probe at all, and
         # ZcashPCZTAction is refused outside a session, so it would skip on
         # exactly the firmware that has the engine.
-        try:
-            self.requires_firmware("7.15.0")
-            self.requires_message("ZcashSignPCZT")
-        except unittest.SkipTest:
-            self.addCleanup(self.client.close)
-            raise
+        self.requires_firmware("7.15.0")
+        self.requires_message("ZcashSignPCZT")
 
     def _make_transparent_input(self, index=0, address_n=None, amount=VALUE,
                                 script_pubkey=None):
@@ -220,7 +217,7 @@ class TestZcashTransparentShielding(common.KeepKeyTest):
         # use call() so the debug client acknowledges that ButtonRequest. The
         # over-limit case fails before any prompt, so call_raw() preserves the
         # Failure message for the bounds assertion.
-        if n_inputs > 8:
+        if n_inputs > MAX_TRANSPARENT_INPUTS:
             response = self.client.call_raw(request)
         else:
             response = self.client.call(request)
@@ -360,10 +357,29 @@ class TestZcashTransparentShielding(common.KeepKeyTest):
 
     def test_rejects_too_many_transparent_inputs(self):
         self.setup_mnemonic_allallall()
-        response, _ = self._start_raw_session(100)
+        response, _ = self._start_raw_session(MAX_TRANSPARENT_INPUTS + 1)
 
         self.assertIsInstance(response, proto.Failure)
         self.assertIn("too many transparent inputs", response.message.lower())
+
+    def test_hybrid_max_input_signatures_verify(self):
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_allallall()
+        n = MAX_TRANSPARENT_INPUTS
+        amounts = [VALUE // n] * (n - 1)
+        amounts.append(VALUE - sum(amounts))
+        inputs = [
+            self._make_transparent_input(index=i, amount=amount)
+            for i, amount in enumerate(amounts)
+        ]
+        pubkey = self._get_pubkey_for_path(ZEC_PATH)
+
+        response, signatures, kwargs = self._sign(inputs)
+
+        self.assertIsInstance(response, zcash_proto.ZcashSignedPCZT)
+        self.assertEqual(len(signatures), n)
+        for i in range(n):
+            self._assert_signature(signatures[i], pubkey, kwargs, inputs, i)
 
 
 if __name__ == '__main__':

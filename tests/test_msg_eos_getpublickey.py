@@ -22,6 +22,7 @@ import common
 import binascii
 import keepkeylib.ckd_public as bip32
 import keepkeylib.types_pb2 as proto_types
+import keepkeylib.messages_pb2 as messages
 import keepkeylib.messages_eos_pb2 as eos_proto
 from keepkeylib.tools import parse_path
 import keepkeylib.eos as eos
@@ -34,6 +35,10 @@ ACCOUNT_NONE_PATH    = []
 ACCOUNT_NONE_PUBKEY  = '8hhFGcdMry96GpvyxnAGFsnyaNHzXu3Hw61Fy1CnmJUQDQBhqk'
 
 class TestMsgEosGetPublicKey(common.KeepKeyTest):
+    def setUp(self):
+        super().setUp()
+        self.requires_eos()
+
 
     def test(self):
         self.requires_fullFeature()
@@ -90,6 +95,18 @@ class TestMsgEosGetPublicKey(common.KeepKeyTest):
             self.assertEqual(res.wif_public_key, wif_keys[index])
             self.assertEqual(binascii.hexlify(res.raw_public_key), public_keys[index])
             self.assertEqual(eos.public_key_to_wif(res.raw_public_key, 'EOS'), wif_keys[index])
+
+class TestEosRetirement(common.KeepKeyTest):
+    def test_retired_eos_commands_are_refused(self):
+        if "EOS" in self.advertised_coin_names():
+            self.skipTest("Historical firmware advertises EOS")
+        for request in (eos_proto.EosGetPublicKey(address_n=EOS_ACCOUNT_0_PATH),
+                        eos_proto.EosSignTx(), eos_proto.EosTxActionAck()):
+            response = self.client.call_raw(request)
+            self.assertIsInstance(response, messages.Failure)
+            self.assertEqual(response.code, proto_types.Failure_UnexpectedMessage)
+        self.assertEqual(self.client.call(messages.Ping(message="alive")).message, "alive")
+
 
 if __name__ == '__main__':
     unittest.main()

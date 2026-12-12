@@ -1475,6 +1475,21 @@ class TestZcashShieldedSigningDevice(common.KeepKeyTest):
         # content this ordering would not hold.
         self.assertGreater(_lit_pixels(address_screen), _lit_pixels(amount_screen))
 
+    def test_unknown_consensus_branch_is_refused(self):
+        """The branch id is in every sighash: one the firmware does not know
+        makes a signature for some other chain, so it is refused. NU7, the
+        current branch, signs (control)."""
+        self.requires_firmware("7.17.0")
+        actions = [note_action(CMX_ORCHARD)]
+        with self.assertRaises(Exception) as caught:
+            self.client.zcash_sign_pczt(
+                **sign_kwargs(actions, branch_id=0x37519621))
+        self.assertIn('Unknown consensus branch', str(caught.exception))
+
+        result = self.client.zcash_sign_pczt(
+            **sign_kwargs(actions, branch_id=0x77190AD9))
+        self.assertIsInstance(result, zcash_proto.ZcashSignedPCZT)
+
     def test_note_commitment_binds_the_recipient(self):
         """Flipping one recipient bit must break the commitment check.
 

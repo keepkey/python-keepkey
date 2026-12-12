@@ -78,6 +78,23 @@ def _trc20_transfer_raw_data(owner, contract, to, amount, fee_limit):
             _uint(14, 1699999990000) + _uint(18, fee_limit))
 
 
+FOREIGN_OWNER = b"\x41" + b"\x11" * 20
+TRC10_URL = b"type.googleapis.com/protocol.TransferAssetContract"
+
+
+def _trc10_raw_data(owner, permission_id=None):
+    """protocol.Transaction.raw for one TransferAssetContract (TRC-10), which
+    the firmware does not parse: a blind sign. Its owner is field 2."""
+    value = (_field(1, b"1002000") + _field(2, owner) +
+             _field(3, b"\x41" + b"\x22" * 20) + _uint(4, 5))
+    contract = _uint(1, 2) + _field(2, _field(1, TRC10_URL) + _field(2, value))
+    if permission_id is not None:
+        contract += _uint(5, permission_id)
+    return (_field(1, b"\xab\xcd") + _field(4, b"\x42" * 8) +
+            _uint(8, 1700000000000) + _field(11, contract) +
+            _uint(14, 1699999990000))
+
+
 @unittest.skipUnless(_has_tron, "TRON protobuf messages not available in this build")
 class TestMsgTronSignTx(common.KeepKeyTest):
 
@@ -148,9 +165,9 @@ class TestMsgTronSignTx(common.KeepKeyTest):
     def test_tron_sign_transfer_legacy_raw_data(self):
         """Test legacy blind-sign with raw_data field.
 
-        This raw_data is a hand-rolled blob, not a real TransferContract, so
-        the raw_data clear-sign parser can't decode it — it falls to the
-        opaque blind-sign path, which requires AdvancedMode."""
+        This raw_data is a TRC-10 transfer, which the raw_data clear-sign
+        parser does not decode: it falls to the opaque blind-sign path, which
+        requires AdvancedMode."""
         self.requires_fullFeature()
         self.setup_mnemonic_allallall()
         # 7.14.2 gates TronSignTx behind AdvancedMode: this line has no raw_data
@@ -160,10 +177,8 @@ class TestMsgTronSignTx(common.KeepKeyTest):
 
         # Provide raw_data (pre-serialized transaction)
         # This is a minimal valid protobuf for a TransferContract
-        raw_data = binascii.unhexlify(
-            '0a02abcd2208424242424242424240'  # ref_block + expiration (simplified)
-            '80e8ded785315a67'                   # dummy contract data
-        )
+        # A TRC-10 transfer: well formed, but not parsed by the firmware.
+        raw_data = _trc10_raw_data(FOREIGN_OWNER)
 
         msg = tron_messages.TronSignTx(
             address_n=parse_path("m/44'/195'/0'/0/0"),
@@ -231,6 +246,67 @@ class TestMsgTronSignTx(common.KeepKeyTest):
         self.assertGreater(len(resp.serialized_tx), 0)
 
 
+    def _blind_sign(self, raw_data):
+        self.client.apply_policy("AdvancedMode", 1)
+        try:
+            return self._walk_sign(tron_messages.TronSignTx(
+                address_n=parse_path("m/44'/195'/0'/0/0"), raw_data=raw_data))
+        finally:
+            self.client.apply_policy("AdvancedMode", 0)
+
+    def _device_owner(self):
+        return self.client.call(tron_messages.TronGetAddress(
+            address_n=parse_path("m/44'/195'/0'/0/0"),
+            show_display=False)).address
+
+    def test_tron_blind_sign_shows_account_and_expiry(self):
+        """Unparsed, the transaction still names its account (in full) and
+        its expiry from the signed bytes."""
+        self.requires_fullFeature()
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_allallall()
+        for owner in (_tron_address(FOREIGN_OWNER), self._device_owner()):
+            with self.subTest(owner=owner):
+                raw_data = _trc10_raw_data(_tron_raw(owner))
+                response, screens = self._blind_sign(raw_data)
+                self.assertIsInstance(response, tron_messages.TronSignedTx)
+                self.assertTrue(screens)
+                for title, _ in screens:
+                    self.assertTrue(title.startswith("TRON Blind Sign"))
+                self.assertEqual(
+                    "".join(body for _, body in screens),
+                    "Sign %d-byte TRON transaction?\nFrom: %s\n"
+                    "Expires: 2023-11-14 22:13 UTC" % (len(raw_data), owner))
+
+    def test_tron_blind_permission_id_only_for_own_account(self):
+        """A Permission_id signs for whoever holds that permission: refused
+        before any screen for another account, shown for the device's own."""
+        self.requires_fullFeature()
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_allallall()
+        response, screens = self._blind_sign(
+            _trc10_raw_data(FOREIGN_OWNER, permission_id=2))
+        self.assertIsInstance(response, messages.Failure)
+        self.assertEqual(response.message, "Permission_id for another account")
+        self.assertEqual(screens, [])
+
+        response, screens = self._blind_sign(
+            _trc10_raw_data(_tron_raw(self._device_owner()), permission_id=2))
+        self.assertIsInstance(response, tron_messages.TronSignedTx)
+        self.assertTrue(screens)
+
+    def test_tron_blind_sign_refuses_unreadable_raw_data(self):
+        """What the screen states must be what the chain reads: raw_data with
+        no readable contract (this one is truncated) is refused."""
+        self.requires_fullFeature()
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_allallall()
+        response, screens = self._blind_sign(binascii.unhexlify(
+            '0a02abcd220842424242424242424080e8ded785315a67'))
+        self.assertIsInstance(response, messages.Failure)
+        self.assertEqual(response.message, "Malformed TRON transaction")
+        self.assertEqual(screens, [])
+
     def _walk_sign(self, msg):
         """Approve every screen, recording (title, body) as the device drew it."""
         screens = []
@@ -283,19 +359,50 @@ class TestMsgTronSignTx(common.KeepKeyTest):
             signers.add(_tron_address(b"\x41" + keccak256(point)[-20:]))
         self.assertIn(owner, signers)
 
-    def test_tron_sign_trc20_unknown_contract_needs_advanced_mode(self):
-        """A transfer() call to a contract outside the trusted table is not
-        clear-signed: without AdvancedMode it is refused before any screen."""
+    def test_tron_sign_trc20_unknown_contract_signs_in_base_units(self):
+        """A transfer() or approve() of a contract outside the trusted table
+        signs without AdvancedMode: contract, counterparty and base units."""
         self.requires_fullFeature()
-        self.requires_firmware("7.15.0")
-        self.requires_release_capability("tron-trc20-review")
+        self.requires_firmware("7.17.0")
         self.setup_mnemonic_allallall()
         self.client.apply_policy("AdvancedMode", 0)
 
-        _, _, _, msg = self._trc20_request(b"\x41" + b"\x33" * 20)
-        response = self.client.call_raw(msg)
+        contract = b"\x41" + b"\x33" * 20
+        named = ("Token contract %s" % _tron_address(contract))
+        _, to, raw_data, msg = self._trc20_request(contract)
+        spender = _tron_address(to)
+        response, screens = self._walk_sign(msg)
+        self.assertIsInstance(response, tron_messages.TronSignedTx)
+        self.assertEqual(screens[:2], [
+            ("TRC-20 Transfer", named),
+            ("TRC-20 Transfer", "Send 1500000 base units to %s?" % spender)])
+
+        for amount, title, body in (
+                (1500000, "TRC-20 Approve",
+                 "Allow %s amount or token ID: 1500000?" % spender),
+                ((1 << 256) - 1, "UNLIMITED approval",
+                 "Allow %s to spend ALL your tokens?" % spender)):
+            approve = raw_data.replace(
+                bytes.fromhex("a9059cbb"), bytes.fromhex("095ea7b3")).replace(
+                (1500000).to_bytes(32, "big"), amount.to_bytes(32, "big"))
+            response, screens = self._walk_sign(tron_messages.TronSignTx(
+                address_n=msg.address_n, raw_data=approve))
+            self.assertIsInstance(response, tron_messages.TronSignedTx)
+            self.assertEqual(screens[:2],
+                             [("TRC-20 Approve", named), (title, body)])
+
+        # Control: a dirty address word is not decoded and stays blind.
+        dirty = raw_data.replace(
+            bytes.fromhex("a9059cbb") + b"\0",
+            bytes.fromhex("a9059cbb") + b"\x01")
+        with self.declining_unverified():
+            response, screens = self._walk_sign(tron_messages.TronSignTx(
+                address_n=msg.address_n, raw_data=dirty))
         self.assertIsInstance(response, messages.Failure)
-        self.assertEqual(response.message, "Enable AdvancedMode to blind-sign")
+        self.assertIn(response.message, ("Enable AdvancedMode to blind-sign",
+                                         "Signing cancelled"))
+        for title, _ in screens:
+            self.assertTrue(title.startswith("NOT VERIFIED"), screens)
 
     def test_tron_sign_empty_raw_data(self):
         """Signing with empty raw_data should be rejected by firmware."""
@@ -334,10 +441,8 @@ class TestMsgTronSignTx(common.KeepKeyTest):
         # discloses it as a blind signature. Opt in explicitly here.
         self.client.apply_policy("AdvancedMode", 1)
 
-        raw_data = binascii.unhexlify(
-            '0a02abcd2208424242424242424240'
-            '80e8ded785315a67'
-        )
+        # A TRC-10 transfer: well formed, but not parsed by the firmware.
+        raw_data = _trc10_raw_data(FOREIGN_OWNER)
 
         msg1 = tron_messages.TronSignTx(
             address_n=parse_path("m/44'/195'/0'/0/0"),
@@ -370,10 +475,8 @@ class TestMsgTronSignTx(common.KeepKeyTest):
         # discloses it as a blind signature. Opt in explicitly here.
         self.client.apply_policy("AdvancedMode", 1)
 
-        raw_data = binascii.unhexlify(
-            '0a02abcd2208424242424242424240'
-            '80e8ded785315a67'
-        )
+        # A TRC-10 transfer: well formed, but not parsed by the firmware.
+        raw_data = _trc10_raw_data(FOREIGN_OWNER)
 
         msg_acct0 = tron_messages.TronSignTx(
             address_n=parse_path("m/44'/195'/0'/0/0"),
@@ -456,8 +559,8 @@ def _request_for_fixture(client, name):
 
 
 @unittest.skipUnless(_has_tron, "TRON protobuf messages not available in this build")
-class TestMsgTronClearSign718(common.KeepKeyTest):
-    """7.18 decodes TRC-20 approve, Stake 2.0 and votes from raw_data."""
+class TestMsgTronClearSign717(common.KeepKeyTest):
+    """7.17 decodes TRC-20 approve, Stake 2.0 and votes from raw_data."""
 
     _walk_sign = TestMsgTronSignTx._walk_sign
 
