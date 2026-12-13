@@ -176,8 +176,8 @@ class TestMsgMoneroSignNegativeState(neg.SignFlow):
                                           s.ring[15].global_index + 1)),
                     position=position)
         for index in (2, 64, 2 ** 32 - 1):
-            attempt(lambda r, o: setattr(r, 'orig_idx', index), OTHER,
-                    neg.ORDER)
+            attempt(lambda r, o: setattr(r, 'orig_idx', index), SYNTAX,
+                    neg.REQUEST)
         # The source is opened again: it must still be spendable.
         attempt(src(lambda s: setattr(s, 'amount', s.amount + 1)), OTHER,
                 neg.COMMITMENT)

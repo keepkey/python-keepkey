@@ -1330,7 +1330,7 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         self.assertEqual(
             [body for title, body in screens if title == 'UNLIMITED approval'],
             ['Allow 0xC92E8bdf79f0507f65a392b0ab4667716BFE0110 to spend '
-             "ALL the Safe's WETH"])
+             'ALL WETH'])
 
 if __name__ == '__main__':
     unittest.main()

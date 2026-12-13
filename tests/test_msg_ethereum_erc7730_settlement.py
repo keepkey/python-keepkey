@@ -351,7 +351,7 @@ NATIVE = {1: "ETH", 8453: "ETH", 42161: "ETH", 43114: "AVAX"}
 SUMMARY = "Order summary"
 NOTHING = "Nothing in this order is paid to this wallet."
 BACK = "This wallet gets back no more than it gives."
-UNKNOWN = "No known coin in listed net receipts."
+UNKNOWN = "No built-in coin in listed net receipts."
 COIN_WETH = ("An NFT item names the token WETH: only ERC-721 uses ID as an "
              "amount of WETH.")
 LARGE_ID = ("An NFT ID is 2^64 or more: if its contract is a token, Seaport "
