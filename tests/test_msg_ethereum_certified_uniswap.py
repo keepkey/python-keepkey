@@ -251,7 +251,7 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
         self.assertScreens(screens, [
             ("UNISWAP", "Swap 23 USDC for at least 0.045904 USDbC"),
             ("LIMITS", "You spend\n23 USDC"),
-            ("LIMITS", "You receive at least\n0.045904 USDbC"),
+            ("LIMITS", "Output at least\n0.045904 USDbC"),
             ("RECIPIENT", None),
             ("RECIPIENT", NOT_THIS_WALLET),
             ("ALLOWANCE", "This router may spend up to UNLIMITED USDC until "
@@ -276,7 +276,7 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
         self.assertScreens(screens, self.swapThenFee([
             ("UNISWAP", "Swap 26.907974 USDC for at least 0.00984050230885008 ETH"),
             ("LIMITS", "You spend\n26.907974 USDC"),
-            ("LIMITS", "You receive at least\n0.00984050230885008 ETH"),
+            ("LIMITS", "Output at least\n0.00984050230885008 ETH"),
             ("RECIPIENT", None),
             ("RECIPIENT", NOT_THIS_WALLET),
             ("ALLOWANCE", None),
@@ -298,7 +298,7 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
         self.assertScreens(screens, self.swapThenFee([
             ("UNISWAP", "Swap 0.0004 ETH for at least 1.064772 USDC"),
             ("LIMITS", "You spend\n0.0004 ETH"),
-            ("LIMITS", "You receive at least\n1.064772 USDC"),
+            ("LIMITS", "Output at least\n1.064772 USDC"),
             ("RECIPIENT", "Output goes to\n"
                           "0xCb92e89635F248CAF7F92abDC792610705c30049"),
             ("RECIPIENT", NOT_THIS_WALLET),

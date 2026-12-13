@@ -626,8 +626,8 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
         it reproduces identically on the multi-chain build, because the code is
         shared. Sign a transaction whose LAST output is OP_RETURN, then sign
         the transaction the test above just proved is allowed -- and the device
-        answers "WARNING: DUPLICATE TRANSACTION! Already signed a tx with the
-        same outputs. To try again, unplug/replug KeepKey." and aborts.
+        answers with its duplicate payment warning ("Possible duplicate
+        payment", once "WARNING: Duplicate Transaction!") and aborts.
 
         Mechanism. signing.c calls txin_dgst_final() once per output, and
         compile_output() calls txin_dgst_save_and_reset() -- the only thing

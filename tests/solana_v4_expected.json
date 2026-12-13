@@ -12,7 +12,7 @@
    ],
    [
     "Side effects",
-    "Opens your wSOL account, then closes it: all its SOL returns to you"
+    "Opens your wSOL account if needed, then closes it: all its SOL returns to you"
    ],
    [
     "Pool",
@@ -49,7 +49,7 @@
    ],
    [
     "Side effects",
-    "Opens your wSOL account, then closes it: all its SOL returns to you"
+    "Opens your wSOL account if needed, then closes it: all its SOL returns to you"
    ],
    [
     "Pool",
@@ -86,11 +86,11 @@
    ],
    [
     "Side effects",
-    "Opens your wSOL account, then closes it: all its SOL returns to you"
+    "Opens your wSOL account if needed, then closes it: all its SOL returns to you"
    ],
    [
     "Side effects",
-    "Creates your token account for mint\n2Q5hipGyjK4Vvd1MGmnSpbvgEJ7DRnNTH8kXt4mSRg16\nYou pay its rent deposit if new"
+    "May open your token account for mint\n2Q5hipGyjK4Vvd1MGmnSpbvgEJ7DRnNTH8kXt4mSRg16\nYou pay its rent deposit if new"
    ],
    [
     "Pool",
@@ -164,11 +164,11 @@
    ],
    [
     "Side effects",
-    "Opens your wSOL account, then closes it: all its SOL returns to you"
+    "Opens your wSOL account if needed, then closes it: all its SOL returns to you"
    ],
    [
     "Side effects",
-    "Creates your token account for mint\nBiusgfDaBdgZcsCuACvLnK78avSGe1Nyw12U8gmCZwQ8\nYou pay its rent deposit if new"
+    "May open your token account for mint\nBiusgfDaBdgZcsCuACvLnK78avSGe1Nyw12U8gmCZwQ8\nYou pay its rent deposit if new"
    ],
    [
     "Name",
@@ -319,7 +319,7 @@
    ],
    [
     "Side effects",
-    "Creates your token account for mint\nF2wxssLqsvoEDPk9RG7gds2UQn8jbjLHAZwe9vySxrBn\nYou pay its rent deposit if new"
+    "May open your token account for mint\nF2wxssLqsvoEDPk9RG7gds2UQn8jbjLHAZwe9vySxrBn\nYou pay its rent deposit if new"
    ],
    [
     "Pool",

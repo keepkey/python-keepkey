@@ -352,7 +352,7 @@ SUMMARY = "Order summary"
 NOTHING = "Nothing in this order is paid to this wallet."
 BACK = "This wallet gets back no more than it gives."
 UNKNOWN = "No known coin in listed net receipts."
-COIN_WETH = ("An NFT item names the token WETH: Seaport moves its ID as an "
+COIN_WETH = ("An NFT item names the token WETH: only ERC-721 uses ID as an "
              "amount of WETH.")
 LARGE_ID = ("An NFT ID is 2^64 or more: if its contract is a token, Seaport "
             "moves that many units of it.")
@@ -361,7 +361,7 @@ GIVES_UNKNOWN = ("This wallet gives a token the device does not know: if it "
                  "is an NFT collection, Seaport moves the NFT whose ID is the "
                  "amount.")
 CRITERIA = ("This wallet gives an item by criteria: the buyer picks its ID "
-            "(on a token, the ID is an amount).")
+            "(on a token, ERC-721 IDs are amounts).")
 MORE_ITEMS = "This wallet gives more items than this screen lists."
 
 
