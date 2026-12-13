@@ -83,11 +83,11 @@ class TestMsgEthereumTokenCalls(common.KeepKeyTest):
                 self.assertNotIn("Blocked", [t for t, _ in screens])
 
     def test_final_screen_names_what_is_sent(self):
-        wanted = {"approve": "Send the approval from your wallet",
-                  "grant all": "Send the approval from your wallet",
-                  "revoke all": "Send the approval from your wallet",
-                  "increaseAllowance": "Send the approval from your wallet",
-                  "decreaseAllowance": "Send the approval from your wallet",
+        wanted = {"approve": "Send the approval change from your wallet",
+                  "grant all": "Send the approval change from your wallet",
+                  "revoke all": "Send the approval change from your wallet",
+                  "increaseAllowance": "Send the approval change from your wallet",
+                  "decreaseAllowance": "Send the approval change from your wallet",
                   "transfer": "Send the tokens from your wallet",
                   "transferFrom": "Send the request from your wallet",
                   "safeTransferFrom": "Send the request from your wallet"}

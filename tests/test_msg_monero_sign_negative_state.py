@@ -523,8 +523,8 @@ class TestMsgMoneroSignNegativeState(neg.SignFlow):
                 neg.RING)
         for index in (16, 17, 2 ** 32 - 1):
             attempt(lambda s: setattr(s, 'real_index', index), SYNTAX,
-                    neg.RING)
-        attempt(lambda s: s.ClearField('real_index'), SYNTAX, neg.RING)
+                    neg.REQUEST)
+        attempt(lambda s: s.ClearField('real_index'), SYNTAX, neg.REQUEST)
         for field in ('global_index', 'dest', 'commitment'):
             attempt(lambda s: s.ring[5].ClearField(field), SYNTAX, neg.RING)
         for field in ('dest', 'commitment'):
