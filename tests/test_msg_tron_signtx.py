@@ -377,19 +377,24 @@ class TestMsgTronSignTx(common.KeepKeyTest):
             ("TRC-20 Transfer", named),
             ("TRC-20 Transfer", "Send 1500000 base units to %s?" % spender)])
 
-        for amount, title, body in (
-                (1500000, "Approve",
-                 "Allow %s amount or token ID: 1500000?" % spender),
-                ((1 << 256) - 1, "UNLIMITED approval",
-                 "Allow %s to spend ALL your tokens?" % spender)):
+        # The device does not know this contract, so the argument may be an
+        # amount or an NFT's ID: it is shown in full and never called unlimited.
+        for amount, titles in (
+                (1500000, ["Approve"]),
+                ((1 << 256) - 1, ["Approve 1/2", "Approve 2/2"])):
             approve = raw_data.replace(
                 bytes.fromhex("a9059cbb"), bytes.fromhex("095ea7b3")).replace(
                 (1500000).to_bytes(32, "big"), amount.to_bytes(32, "big"))
             response, screens = self._walk_sign(tron_messages.TronSignTx(
                 address_n=msg.address_n, raw_data=approve))
             self.assertIsInstance(response, tron_messages.TronSignedTx)
-            self.assertEqual(screens[:2],
-                             [("Approve", named), (title, body)])
+            self.assertEqual(screens[0], ("Approve", named))
+            pages = screens[1:1 + len(titles)]
+            self.assertEqual([title for title, _ in pages], titles)
+            self.assertEqual(
+                "".join(body for _, body in pages).replace(" ", ""),
+                ("Allow %s amount or token ID: %d?" % (spender, amount))
+                .replace(" ", ""))
 
         # Control: a dirty address word is not decoded and stays blind.
         dirty = raw_data.replace(
