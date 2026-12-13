@@ -25,7 +25,7 @@ from test_msg_display_disclosure import ScreenRecorder
 PATH = parse_path("m/44'/501'/0'/0'")
 MESSAGE = b"solana-conf-bal/v1"
 WARNING = ("Private-balance key. Anyone holding this signature can read all "
-           "your private balances. Never share it.")
+           "balances under this key. Never share it.")
 
 
 class TestSolanaConfBalMessage(common.KeepKeyTest):

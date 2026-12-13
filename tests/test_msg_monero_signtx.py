@@ -393,12 +393,12 @@ class TestMsgMoneroSignTx(common.KeepKeyTest):
             spend, view = address_keys(PAYEE)
             data.change_dts.spend_public_key = spend
             data.change_dts.view_public_key = view
-        refused(foreign_change, 'change must return to this wallet')
+        refused(foreign_change, 'Invalid Monero change address or amount')
 
         def no_change_output(data):
             data.outputs[1].CopyFrom(destination(PAYEE_SUB,
                                                  data.outputs[1].amount, True))
-        refused(no_change_output, 'change must return to this wallet')
+        refused(no_change_output, 'Invalid Monero change address or amount')
 
     def test_other_requests_end_the_session(self):
         p = plan(PAYEE, False, [(xmr.OWNED_OUTPUTS[0], 2000000000000)])

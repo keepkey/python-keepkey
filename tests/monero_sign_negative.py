@@ -42,7 +42,7 @@ INTEGRATED = ('Monero: only one integrated address and no other paid '
               'recipient')
 POINT = 'Invalid Monero public key or commitment'
 SCALAR = 'Invalid Monero scalar'
-CHANGE = 'Monero change must return to this wallet'
+CHANGE = 'Invalid Monero change address or amount'
 AMOUNT = 'Monero amount overflow'
 RING = 'Monero ring must be 16 sorted, distinct members'
 NOT_OWNED = 'Cannot verify Monero input ownership'
