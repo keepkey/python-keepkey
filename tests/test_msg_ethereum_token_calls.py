@@ -89,8 +89,8 @@ class TestMsgEthereumTokenCalls(common.KeepKeyTest):
                   "increaseAllowance": "Send the approval from your wallet",
                   "decreaseAllowance": "Send the approval from your wallet",
                   "transfer": "Send the tokens from your wallet",
-                  "transferFrom": "Send the tokens from your wallet",
-                  "safeTransferFrom": "Send the tokens from your wallet"}
+                  "transferFrom": "Send the request from your wallet",
+                  "safeTransferFrom": "Send the request from your wallet"}
         for name, phrase in wanted.items():
             with self.subTest(name):
                 response, screens = self._sign(CALLS[name][0])

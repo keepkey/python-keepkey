@@ -458,7 +458,7 @@ class TestMsgMoneroSignTx(common.KeepKeyTest):
         foreign.real_out_tx_key = point(b'foreign', 1)
         ended(self.client.call_raw(
             monero_proto.MoneroTxSetInputRequest(src=foreign)),
-            'does not belong to this wallet')
+            'Cannot verify Monero input ownership')
 
 
 if __name__ == '__main__':

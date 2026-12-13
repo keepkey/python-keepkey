@@ -618,7 +618,7 @@ class TestMsgTronClearSign717(common.KeepKeyTest):
         self.setup_mnemonic_allallall()
         self.client.apply_policy("AdvancedMode", 0)
         self.assertEqual(self._sign_real("vote_3"), [
-            ("TRON Vote", "Vote for 3 SRs? This replaces all your current votes."),
+            ("TRON Vote", "3 vote entries? This replaces all your current votes."),
             ("Vote 1/3", "83306 votes for TKSXDA8HfE9E1y39RczVQ1ZascUEtaSToF"),
             ("Vote 2/3", "83304 votes for TNeEwWHXLLUgEtfzTnYN8wtVenGxuMzZCE"),
             ("Vote 3/3", "83304 votes for TTMNxTmRpBZnjtUnohX84j25NLkTqDga7j"),

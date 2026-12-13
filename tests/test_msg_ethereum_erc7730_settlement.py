@@ -357,8 +357,8 @@ COIN_WETH = ("An NFT item names the token WETH: only ERC-721 uses ID as an "
 LARGE_ID = ("An NFT ID is 2^64 or more: if its contract is a token, Seaport "
             "moves that many units of it.")
 NFT = LISTING["message"]["offer"][0]["token"]
-GIVES_UNKNOWN = ("This wallet gives a token the device does not know: if it "
-                 "is an NFT collection, Seaport moves the NFT whose ID is the "
+GIVES_UNKNOWN = ("Token given is not on the device's built-in list. If it is "
+                 "an ERC-721 collection, Seaport moves the NFT whose ID is the "
                  "amount.")
 CRITERIA = ("This wallet gives an item by criteria: the buyer picks its ID "
             "(on a token, ERC-721 IDs are amounts).")
@@ -746,8 +746,8 @@ class TestMsgEthereumErc7730Settlement(Erc7730Harness, common.KeepKeyTest):
                 self.assertEqual(
                     self._settlement(self._with_offer(
                         paid, (2, token, "1000000000", "1"))),
-                    [_screen(["An NFT item names the token %s: Seaport moves "
-                              "its ID as an amount of %s." % (ticker, ticker)],
+                    [_screen(["An NFT item names the token %s: only ERC-721 uses "
+                              "ID as an amount of %s." % (ticker, ticker)],
                              "NFT ID 1000000000\n" + token, "0.01 ETH")])
 
     def test_an_nft_item_naming_the_native_placeholder_says_what_it_is(self):
