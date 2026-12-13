@@ -361,7 +361,7 @@ class TestMsgTronSignTx(common.KeepKeyTest):
 
     def test_tron_sign_trc20_unknown_contract_signs_in_base_units(self):
         """A transfer() or approve() of a contract outside the trusted table
-        signs without AdvancedMode: contract, counterparty and base units."""
+        requires a warning before contract, counterparty and base units."""
         self.requires_fullFeature()
         self.requires_firmware("7.17.0")
         self.setup_mnemonic_allallall()
@@ -373,7 +373,10 @@ class TestMsgTronSignTx(common.KeepKeyTest):
         spender = _tron_address(to)
         response, screens = self._walk_sign(msg)
         self.assertIsInstance(response, tron_messages.TronSignedTx)
-        self.assertEqual(screens[:2], [
+        warning = ("NOT VERIFIED",
+                   "Nobody has checked what this transaction does. It can take your funds.")
+        self.assertEqual(screens[:3], [
+            warning,
             ("TRC-20 Transfer", named),
             ("TRC-20 Transfer", "Send 1500000 base units to %s?" % spender)])
 
@@ -388,8 +391,8 @@ class TestMsgTronSignTx(common.KeepKeyTest):
             response, screens = self._walk_sign(tron_messages.TronSignTx(
                 address_n=msg.address_n, raw_data=approve))
             self.assertIsInstance(response, tron_messages.TronSignedTx)
-            self.assertEqual(screens[0], ("Approve", named))
-            pages = screens[1:1 + len(titles)]
+            self.assertEqual(screens[:2], [warning, ("Approve", named)])
+            pages = screens[2:2 + len(titles)]
             self.assertEqual([title for title, _ in pages], titles)
             self.assertEqual(
                 "".join(body for _, body in pages).replace(" ", ""),

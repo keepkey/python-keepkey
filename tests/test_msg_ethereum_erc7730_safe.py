@@ -614,7 +614,7 @@ class TestMsgEthereumErc7730SafeExecBatch(Erc7730Harness, common.KeepKeyTest):
 
 
 class TestAnyAddressCertified(Erc7730Harness, common.KeepKeyTest):
-    """The certified tier names a definition that did not check the contract.
+    """A signed wildcard must still receive runtime review.
     Emulator-only test root (KK_CLEARSIGN_TEST_ROOT), as above."""
 
     def setUp(self):
@@ -658,13 +658,25 @@ class TestAnyAddressCertified(Erc7730Harness, common.KeepKeyTest):
             data_length=68, data_initial_chunk=program[38:42]),
             envelope=envelope, arguments=arguments)[0]
         self.assertTrue(result.HasField("signature_r"), result)
-        return "".join(body for title, body in self._first_pages()
-                       if title.startswith("Verified by KeepKey"))
+        return list(self._first_pages())
 
-    def test_a_blank_definition_says_the_contract_was_not_checked(self):
-        self.assertIn("Contract NOT checked.", self._screens(True))
+    def test_a_wildcard_requires_advanced_mode(self):
+        from keepkeylib.client import CallException
+        with self.assertRaisesRegex(CallException, "AdvancedMode required for ERC-7730"):
+            self._screens(True)
 
-    def test_an_exact_definition_does_not_say_so(self):
-        shown = self._screens(False)
-        self.assertIn("describes", shown)
-        self.assertNotIn("NOT checked", shown)
+    def test_a_wildcard_warns_about_the_unknown_contract(self):
+        self.client.apply_policy("AdvancedMode", 1)
+        try:
+            pages = self._screens(True)
+            self.assertIn(("Unverified data",
+                           "Unknown contract. Its behavior is NOT verified."), pages)
+            self.assertFalse(any(t.startswith("Verified by KeepKey") for t, _ in pages))
+        finally:
+            self.client.apply_policy("AdvancedMode", 0)
+
+    def test_an_exact_definition_is_verified(self):
+        pages = self._screens(False)
+        self.assertTrue(any(t.startswith("Verified by KeepKey") and "describes" in b
+                            for t, b in pages))
+        self.assertFalse(any(t == "Unverified data" for t, _ in pages))
