@@ -351,7 +351,7 @@ NATIVE = {1: "ETH", 8453: "ETH", 42161: "ETH", 43114: "AVAX"}
 SUMMARY = "Order summary"
 NOTHING = "Nothing in this order is paid to this wallet."
 BACK = "This wallet gets back no more than it gives."
-UNKNOWN = "This wallet gets only unknown tokens or NFTs."
+UNKNOWN = "No known coin in listed net receipts."
 COIN_WETH = ("An NFT item names the token WETH: Seaport moves its ID as an "
              "amount of WETH.")
 LARGE_ID = ("An NFT ID is 2^64 or more: if its contract is a token, Seaport "
@@ -612,7 +612,7 @@ class TestMsgEthereumErc7730Settlement(Erc7730Harness, common.KeepKeyTest):
         self.assertEqual(self._amounts(pages), shown)
         self.assertEqual(self._settlement_of(pages), [_screen(
             [CRITERIA, MORE_ITEMS],
-            "NFT ID 446\n%s\n2 of NFT ID 650\n%s\n+ 1 more NFT" % (NFT, NFT),
+            "NFT ID 446\n%s\n2 of NFT ID 650\n%s\n+ 1 more NFT item" % (NFT, NFT),
             "0.01974 ETH\n4 of NFT ID 7\n" + NFT)])
 
     def test_a_given_nft_naming_weth_warns(self):
@@ -679,13 +679,13 @@ class TestMsgEthereumErc7730Settlement(Erc7730Harness, common.KeepKeyTest):
     def test_nfts_past_the_list_warn(self):
         # Review r2: past the two NFTs listed, the rest were only counted, so
         # an ERC-721 item naming an unlisted ERC-20 (LDO, ID 1000, under
-        # 2^64) read calm as "+ 2 more NFTs".
+        # 2^64) read calm as "+ 2 more NFT items".
         paid = _paid(MAINNET[0], (0, ZERO, "10000000000000000", SIGNER))
         two = "NFT ID 1\n%s\nNFT ID 2\n%s" % (NFT, NFT)
         doc = self._with_offer(paid, (2, NFT, "1", "1"), (2, NFT, "2", "1"),
                                (2, NFT, "3", "1"), (2, LDO, "1000", "1"))
         self.assertEqual(self._settlement(doc), [_screen(
-            [MORE_ITEMS], two + "\n+ 2 more NFTs", "0.01 ETH")])
+            [MORE_ITEMS], two + "\n+ 2 more NFT items", "0.01 ETH")])
         # Control: two NFTs, both listed.
         self.assertEqual(self._settlement(self._with_offer(
             paid, (2, NFT, "1", "1"), (2, NFT, "2", "1"))),

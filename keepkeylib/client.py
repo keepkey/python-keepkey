@@ -1685,6 +1685,8 @@ class ProtocolMixin(object):
                 msg = types.TransactionType()
                 msg.version = current_tx.version
                 msg.lock_time = current_tx.lock_time
+                if current_tx.HasField('expiry'):
+                    msg.expiry = current_tx.expiry
                 msg.inputs_cnt = len(current_tx.inputs)
                 if res.details.tx_hash:
                     msg.outputs_cnt = len(current_tx.bin_outputs)

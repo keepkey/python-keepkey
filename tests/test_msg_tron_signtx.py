@@ -378,7 +378,7 @@ class TestMsgTronSignTx(common.KeepKeyTest):
             ("TRC-20 Transfer", "Send 1500000 base units to %s?" % spender)])
 
         for amount, title, body in (
-                (1500000, "TRC-20 Approve",
+                (1500000, "Approve",
                  "Allow %s amount or token ID: 1500000?" % spender),
                 ((1 << 256) - 1, "UNLIMITED approval",
                  "Allow %s to spend ALL your tokens?" % spender)):
@@ -389,7 +389,7 @@ class TestMsgTronSignTx(common.KeepKeyTest):
                 address_n=msg.address_n, raw_data=approve))
             self.assertIsInstance(response, tron_messages.TronSignedTx)
             self.assertEqual(screens[:2],
-                             [("TRC-20 Approve", named), (title, body)])
+                             [("Approve", named), (title, body)])
 
         # Control: a dirty address word is not decoded and stays blind.
         dirty = raw_data.replace(
