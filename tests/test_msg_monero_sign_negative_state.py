@@ -75,8 +75,8 @@ class TestMsgMoneroSignNegativeState(neg.SignFlow):
                 neg.UNPARSED)
         # An input the plan does not have.
         for index in (2, 63, 64, 2 ** 32 - 1):
-            attempt(lambda r, o, k: setattr(r, 'orig_idx', index), OTHER,
-                    neg.ORDER)
+            attempt(lambda r, o, k: setattr(r, 'orig_idx', index), SYNTAX,
+                    neg.REQUEST)
         self.signs(p)
 
     def test_tampered_output(self):

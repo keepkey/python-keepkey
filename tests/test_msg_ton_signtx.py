@@ -372,7 +372,9 @@ class TestMsgTonClearSign(common.KeepKeyTest):
         self.assertIsNotNone(find_line(screens[0], "TON TRANSFER", TITLE_FONT))
         self.assertEqual(find_text(screens, "Send 0.05 TON to\n%s" %
                                    DEPOSIT["to_address"]), 0)
-        self.assertEqual(find_text(screens, DEPOSIT["memo"]), 1)
+        # The memo is signed free text: it is shown escaped, as every memo is.
+        self.assertEqual(find_text(screens, DEPOSIT["memo"].replace(
+            "\\", "\\x5C").replace(" ", "\\x20")), 1)
         self.assertEqual(find_text(
             screens,
             "Fees are additional. Send mode 3 ignores action errors."), 2)
