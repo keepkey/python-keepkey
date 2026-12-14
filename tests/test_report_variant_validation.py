@@ -187,5 +187,99 @@ class TestReportVariantValidation(unittest.TestCase):
                         self.assertEqual(1, len(failures))
 
 
+class TestDeviceCoverage(unittest.TestCase):
+    VERSION = '7.17.0'
+
+    def setUp(self):
+        # The parser records a census for the PDF. Keep it local to each test.
+        from unittest import mock
+        for name, value in (('JUNIT_MISSING_CAPABILITIES', set()),
+                            ('JUNIT_CENSUS', dict.fromkeys(REPORT.JUNIT_CENSUS, 0))):
+            patch = mock.patch.object(REPORT, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def _results(self):
+        return {key: 'pass' for key in catalog_results_with_solana_lut_skipped(self.VERSION)}
+
+    def test_device_catalog_matches_both_717_products(self):
+        import ast
+        from pathlib import Path
+        expected = set()
+        for module in REPORT._DEVICE_PRODUCTS:
+            source = Path(__file__).with_name(module + '.py')
+            methods = [f.name for c in ast.parse(source.read_text()).body
+                       if isinstance(c, ast.ClassDef) for f in c.body
+                       if isinstance(f, ast.FunctionDef) and f.name.startswith('test_')]
+            self.assertTrue(methods, module)
+            expected.update((module, name) for name in methods)
+        catalog = [(m, k) for section in REPORT._active_sections(self.VERSION)
+                   for _, m, k, _, _, _ in section[-1] if m in REPORT._DEVICE_PRODUCTS]
+        self.assertCountEqual(expected, catalog)
+        self.assertEqual({'test_msg_ton_signtx'}, {
+            m for m, product in REPORT._DEVICE_PRODUCTS.items() if product == 'full'})
+        self.assertEqual({'test_msg_bitcoin_only_variant'}, {
+            m for m, product in REPORT._DEVICE_PRODUCTS.items() if product == 'bitcoin-only'})
+
+    def test_required_modules_cannot_disappear_or_skip(self):
+        for variant in ('full', 'bitcoin-only'):
+            results = self._results()
+            for module, product in REPORT._DEVICE_PRODUCTS.items():
+                keys = {k for k in results if k.startswith(module + '::')}
+                for status in ('skip', 'missing'):
+                    with self.subTest(variant=variant, module=module, status=status):
+                        changed = dict(results)
+                        for key in keys:
+                            if status == 'missing':
+                                del changed[key]
+                            else:
+                                changed[key] = status
+                        ok, failures = REPORT.validate_junit(
+                            self.VERSION, changed, variant, {'storage-v19-kdf'})
+                        required = product in ('both', variant)
+                        self.assertEqual(not required, ok)
+                        self.assertEqual(keys if required else set(),
+                                         {m + '::' + k for _, m, k, _ in failures})
+
+    def test_parser_never_turns_a_skip_or_duplicate_into_coverage(self):
+        import tempfile
+        from pathlib import Path
+        key = 'test_msg_setpinfailurelimit::test_needs_a_pin'
+        case = ('<testcase classname="tests.test_msg_setpinfailurelimit.TestMsgSetPinFailureLimit" '
+                'name="test_needs_a_pin"')
+        good = case + '/>'
+        fake = case + '><skipped message="' + REPORT.CAPABILITY_SKIP_PREFIX + 'safe-typed-calls"/></testcase>'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, 'cases.xml')
+            for entry in (fake, good + fake, fake + good, good + good,
+                          case + ' disabled="true"/>', case + ' status="notrun"/>',
+                          case + ' result="suppressed"/>'):
+                with self.subTest(entry=entry):
+                    path.write_text('<testsuite>' + entry + '</testsuite>')
+                    results = self._results()
+                    results.update(REPORT.parse_junit(path))
+                    self.assertNotIn('safe-typed-calls', REPORT.JUNIT_MISSING_CAPABILITIES)
+                    for variant in ('full', 'bitcoin-only'):
+                        ok, failures = REPORT.validate_junit('7.17.1', results, variant)
+                        self.assertFalse(ok)
+                        self.assertEqual([key], [m + '::' + k for _, m, k, _ in failures])
+
+    def test_only_the_matching_census_case_can_exempt_staged_controls(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, 'cases.xml')
+            for method in ('test_storage_v19_kdf', 'test_safe_typed_calls'):
+                path.write_text(
+                    '<testsuite><testcase classname="tests.test_firmware_capabilities.TestFirmwareCapabilities" '
+                    'name="' + method + '"><skipped message="' + REPORT.CAPABILITY_SKIP_PREFIX +
+                    'safe-typed-calls"/></testcase></testsuite>')
+                REPORT.parse_junit(path)
+                self.assertEqual(method == 'test_safe_typed_calls',
+                                 'safe-typed-calls' in REPORT.JUNIT_MISSING_CAPABILITIES)
+
+
+
+
 if __name__ == '__main__':
     unittest.main()
