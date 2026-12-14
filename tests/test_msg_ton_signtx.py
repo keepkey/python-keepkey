@@ -374,7 +374,7 @@ class TestMsgTonClearSign(common.KeepKeyTest):
                                    DEPOSIT["to_address"]), 0)
         # The memo is signed free text: it is shown escaped, as every memo is.
         self.assertEqual(find_text(screens, DEPOSIT["memo"].replace(
-            "\\", "\\x5C").replace(" ", "\\x20")), 1)
+            "\\", "\\x5C").replace(" ", "\\x20").replace("~", "\\x7E")), 1)
         self.assertEqual(find_text(
             screens,
             "Fees are additional. Send mode 3 ignores action errors."), 2)
