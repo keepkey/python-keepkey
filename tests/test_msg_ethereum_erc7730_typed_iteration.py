@@ -6,8 +6,8 @@ paid: every item was shown raw. A typed-data definition may now iterate one
 array at a time, as calldata definitions do. The device counts the array from
 the length the stream sends at the array's path, then shows the iteration's
 fields once per element ("Signer field i of n"), each from its own walk of
-the message. Every value is still shown exactly once: an item value no field
-reads, and the count of an empty array, are shown raw in the last walk.
+the message. Runtime annotations preserve the complete raw review, including
+each array count and each field, in message order.
 
 Both orders are real OpenSea listings on Seaport 1.6 (Ethereum mainnet),
 rebuilt from the fulfillBasicOrder calldata that filled them; the order hash
@@ -223,6 +223,8 @@ class TestMsgEthereumErc7730TypedIteration(Erc7730Harness,
         (streamed screens, certified screens, certified field walks)."""
         baseline, streamed, _, _ = self._walk(self._start(doc), doc=doc)
         self.assertIsInstance(baseline, eth.EthereumTypedDataSignature)
+        raw = [body for title, body in self._first_pages() if title == "EIP-712 Message"]
+        self.assertTrue(raw)
         envelope = self._preload(
             erc7730_compiler.compile_eip712(
                 descriptor, doc, capabilities=EXTENDED_CAPABILITIES))
@@ -231,6 +233,9 @@ class TestMsgEthereumErc7730TypedIteration(Erc7730Harness,
         self.assertIsInstance(result, eth.EthereumTypedDataSignature)
         # The definition changes what is shown, never what is signed.
         self.assertEqual(result.signature, baseline.signature)
+        self.assertEqual([body for title, body in self._first_pages()
+                          if title == "EIP-712 Message"], raw)
+        self.assertGreater(certified, streamed)
         return streamed, certified, walks
 
     def _fields(self):
@@ -270,14 +275,8 @@ class TestMsgEthereumErc7730TypedIteration(Erc7730Harness,
             self._top_level("2026-10-29 22:18:44 UTC\n(1793312324)",
                             "2026-10-30 04:18:44 UTC\n(1793333924)",
                             LISTING["message"]["salt"]))
-        # Every value was shown by a field: nothing is left for the last walk.
-        self.assertEqual(
-            [t for t, _ in self._first_pages() if t == "EIP-712 Message"], [])
-        # One walk per item field value (a tokenAmount reads its amount and
-        # its token), one per array count, one per top-level field.
-        self.assertEqual(walks, 9 + 1 + 6 + 1 + 2 * 7)
-        # The owner's ship rule: better than streaming.
-        self.assertLess(certified, streamed)
+        # The final independent raw review takes one additional walk.
+        self.assertEqual(walks, 9 + 1 + 6 + 1 + 2 * 7 + 1)
 
     def test_creator_fee_listing_numbers_three_payments(self):
         streamed, certified, walks = self._sign(CREATOR_FEE, SEAPORT_DESCRIPTOR)
@@ -294,9 +293,6 @@ class TestMsgEthereumErc7730TypedIteration(Erc7730Harness,
                 "0.00021 ETH", OPENSEA_FEE)] +
             [("Signer field 3 of 3", body) for body in _eth_screens(
                 "0.00105 ETH", CREATOR)])
-        self.assertEqual(
-            [t for t, _ in self._first_pages() if t == "EIP-712 Message"], [])
-        self.assertLess(certified, streamed)
 
     def test_an_item_value_no_field_shows_is_shown_raw_once(self):
         # Without "End amount" every item's endAmount is shown raw, once, in
@@ -304,7 +300,8 @@ class TestMsgEthereumErc7730TypedIteration(Erc7730Harness,
         self._sign(LISTING, _descriptor(ITEM_FIELDS[:3]))
         pages = self._first_pages()
         self.assertEqual(
-            [body for title, body in pages if title == "EIP-712 Message"],
+            [body for title, body in pages if title == "EIP-712 Message"
+             and ".endAmount\n" in body],
             ["offer[0].endAmount\nuint256: 1",
              "consideration[0].endAmount\nuint256: 553407831900000000",
              "consideration[1].endAmount\nuint256: 5589978100000000"])
@@ -317,7 +314,8 @@ class TestMsgEthereumErc7730TypedIteration(Erc7730Harness,
         self._sign(doc, SEAPORT_DESCRIPTOR)
         pages = self._first_pages()
         self.assertEqual(
-            [body for title, body in pages if title == "EIP-712 Message"],
+            [body for title, body in pages if title == "EIP-712 Message"
+             and body.startswith("consideration\n")],
             ["consideration\nConsiderationItem[]: 0 items"])
         self.assertEqual(
             [t for t, _ in pages if t.endswith(" of 1")], ["Signer field 1 of 1"] * 4)

@@ -1,12 +1,8 @@
-"""Typed-data ERC-7730 shows each field once (7.17).
+"""Runtime ERC-7730 annotations must preserve independent EIP-712 review.
 
-A certified typed-data definition walks the message once per field value it
-needs. Through 7.16 every one of those walks showed every leaf again, so the
-CoW order below took several times the screens of plain streaming. From 7.17
-every message value is shown once: a value a definition field shows, in that
-field's format; the device's own warnings and any value too long for a field
-to hold, in the first walk; every other value, raw, in one last walk after
-the fields, in message order.
+The runtime key is a test fixture. Check every raw message value even when
+the annotation gives it a name or an amount. The first walk already shows
+the unlimited allowance warning. All walks must hash the same message.
 
 The order is a real request: swaps.pro, CoW route, 25,000 USDC to ETH,
 captured 2026-10-29 (keepkey-vault docs/clearsign-case-studies/
@@ -14,7 +10,7 @@ swapspro-20261029/requests/order-cow-usdc.json). Its receiver is the signing
 account of the "all all all" test mnemonic.
 
 The definition is signed by the throwaway runtime key (AdvancedMode, "NOT
-verified by KeepKey"); the stream behaves the same for every tier.
+verified by KeepKey").
 """
 
 import copy
@@ -93,10 +89,7 @@ COW_DESCRIPTOR = {"display": {"formats": {ORDER_FORMAT: {
         {"path": "feeAmount", "label": "Fee", "format": "tokenAmount",
          "params": {"tokenPath": "sellToken"}}]}}}}
 
-# The five Order values the definition does not show: raw, once, in order,
-# after its fields.
-COW_REST = ["appData", "kind", "partiallyFillable", "sellTokenBalance",
-            "buyTokenBalance"]
+COW_RAW = [member["name"] for member in COW_ORDER["types"]["Order"]]
 
 # What the definition shows, each once, in order.
 COW_FIELDS = [
@@ -205,27 +198,30 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
         titles = [title for title, _ in pages]
         # Every leaf was walked and hashed once per field value (amounts and
         # their tokens, the receiver, the date), then once more for the
-        # values no field shows.
+        # independent raw review.
         self.assertEqual(walks, 9)
-        # The four domain leaves, the definition, each field once, the five
-        # other values once, then the signature.
+        # The four domain leaves, the definition, each field once, all
+        # raw values once, then the signature.
         self.assertEqual(
             [p for p in pages if p[0] == "Signer field"], COW_FIELDS)
         self.assertEqual(
             [t for t in titles if t not in ("Signer field",)],
             ["EIP-712 Domain"] * 4 + ["Runtime signer", "Unverified data",
                                       "Contract action"] +
-            ["EIP-712 Message"] * 5 + ["Sign Typed Data"])
+            ["EIP-712 Message"] * len(COW_RAW) + ["Sign Typed Data"])
         self.assertEqual(
             [body.split("\n")[0] for title, body in pages
-             if title == "EIP-712 Message"], COW_REST)
-        # The owner's ship rule: better than streaming.
-        self.assertLess(certified, streamed)
+             if title == "EIP-712 Message"], COW_RAW)
+        self.assertGreater(certified, streamed)
 
     def test_a_leaf_changed_in_a_silent_walk_is_refused(self):
-        # The later walks show nothing, so each must hash the message the
-        # first one did. Walk 7 is the Fee field's first; a host that
-        # answers it with another fee is refused before Fee is shown.
+        self._refuse_changed_fee(7)
+
+    def test_a_leaf_changed_during_raw_review_is_refused(self):
+        self._refuse_changed_fee(9)
+
+    def _refuse_changed_fee(self, changed_walk):
+        # Walk 7 reads the fee annotation. Walk 9 shows the raw message.
         envelope = self._preload(erc7730_compiler.compile_eip712(
             COW_DESCRIPTOR, COW_ORDER))
         tampered = copy.deepcopy(COW_ORDER)
@@ -253,7 +249,7 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
                 path = list(response.member_path)
                 if path == [1, 0]:
                     walks += 1
-                doc = tampered if walks == 7 else COW_ORDER
+                doc = tampered if walks == changed_walk else COW_ORDER
                 kind, field, value = eip712_stream.resolve_member_path(doc, path)
                 response = self.client.call_raw(eth.EthereumTypedDataValueAck(
                     value=eip712_stream.encode_value(field, value)))
@@ -262,8 +258,11 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
         self.assertIsInstance(response, proto.Failure)
         self.assertEqual(response.message,
                          "Certified EIP-712 value was not found")
-        self.assertEqual(walks, 7)
-        self.assertNotIn("Fee:", "".join(body for _, body in shown))
+        self.assertEqual(walks, changed_walk)
+        if changed_walk == 7:
+            self.assertNotIn("Fee:", "".join(body for _, body in shown))
+        else:
+            self.assertIn("EIP-712 Message", [title for title, _ in shown])
         self.assertIn("Expires:", "".join(body for _, body in shown))
 
     def test_an_unlimited_permit_is_warned_once_whatever_the_definition(self):
@@ -279,7 +278,7 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
             [body.split("\n")[0] for title, body in pages
              if title == "EIP-712 Message"],
             ["details", "details[0].token", "details[0].expiration",
-             "details[0].nonce"])
+             "details[0].nonce", "spender", "sigDeadline"])
 
     def test_a_value_no_field_shows_is_shown_raw_once(self):
         _, _, walks = self._sign(MAIL, MAIL_FIRST_ONLY)
@@ -288,9 +287,10 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
             [p for p in self._first_pages()
              if p[0] in ("Signer field", "EIP-712 Message")],
             [("Signer field", "First value:\n42"),
+             ("EIP-712 Message", "first\nuint256: 42"),
              ("EIP-712 Message", "second\nuint256: 7")])
 
-    def test_declining_a_value_no_field_shows_aborts(self):
+    def test_declining_a_raw_annotated_value_aborts(self):
         envelope = self._preload(
             erc7730_compiler.compile_eip712(MAIL_FIRST_ONLY, MAIL))
         result, _, _, _ = self._walk(
@@ -298,4 +298,4 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
         assert_failure(self, result, types.Failure_ActionCancelled,
                        "EIP-712 cancelled")
         self.assertEqual(self.screens[-1],
-                         ("EIP-712 Message", "second\nuint256: 7"))
+                         ("EIP-712 Message", "first\nuint256: 42"))

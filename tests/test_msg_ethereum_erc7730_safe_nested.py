@@ -190,7 +190,7 @@ class TestSafeNestedTwap(Certified, Erc7730Harness, common.KeepKeyTest):
             safe_tests.SAFE_DESCRIPTOR, doc, capabilities=EXTENDED_CAPABILITIES), CHAIN)
         entries = [outer]
         for signature, address, any_address in (
-                (SET_FALLBACK, SAFE, True), (SET_VERIFIER, SAFE, True),
+                (SET_FALLBACK, SAFE, False), (SET_VERIFIER, SAFE, False),
                 (APPROVE, SELL_TOKEN, False), (TWAP, COMPOSABLE_COW, False)):
             if signature in skip:
                 continue
@@ -308,7 +308,13 @@ class TestSafeBatch8OnTheRealBatch(Certified, Erc7730Harness, common.KeepKeyTest
         entries.append(self._signed(self.programs[bytes.fromhex("f08a0323")], CHAIN, SAFE))
         return entries
 
+    def test_wildcard_exec_requires_advanced_mode(self):
+        from keepkeylib.client import CallException
+        with self.assertRaisesRegex(CallException, "AdvancedMode required for ERC-7730"):
+            erc7730.preload(self.client, self._signed(self.programs[self.EXEC], CHAIN, SAFE))
+
     def test_batch8_fallback_handler_inside_the_real_typed_batch(self):
+        self.client.apply_policy("AdvancedMode", 1)
         doc = twap_doc()
         outer = self._signed(erc7730_compiler.compile_eip712(
             safe_tests.SAFE_DESCRIPTOR, doc, capabilities=EXTENDED_CAPABILITIES), CHAIN)
@@ -333,6 +339,7 @@ class TestSafeBatch8OnTheRealBatch(Certified, Erc7730Harness, common.KeepKeyTest
                 + word(1) + bytes(32 * 5) + word(320 + len(body)) + body + signatures)
 
     def test_batch8_exec_transaction_calldata_of_the_real_batch(self):
+        self.client.apply_policy("AdvancedMode", 1)
         arguments = self._exec_arguments()
         outer = self._signed(self.programs[self.EXEC], CHAIN, SAFE)
         erc7730.preload(self.client, outer)
@@ -353,6 +360,7 @@ class TestSafeBatch8OnTheRealBatch(Certified, Erc7730Harness, common.KeepKeyTest
         print("\n=== SCREENS (execTransaction calldata, batch 8) ===\n" +
               "\n".join("%s | %s" % p for p in pages))
         joined = "".join(body for _, body in pages).lower().replace("\n", "")
+        self.assertIn("unknown contract. its behavior is not verified.", joined)
         self.assertIn("0x2f55e8b20d0b9fefa187aa7d00b6cbe563605bf5", joined)
         self.assertIn("0x6cf1e9ca41f7611def408122793c358a3d11e5a5", joined)
 
@@ -432,6 +440,7 @@ class TestRealSafeFixtures(Certified, Erc7730Harness, common.KeepKeyTest):
         return result, "\n".join(body for _, body in self.screens)
 
     def test_owner_rotation_batch_is_fully_covered_by_batch_8(self):
+        self.client.apply_policy("AdvancedMode", 1)
         result, shown = self._run("eth-owner-rotation")
         self.assertIsInstance(result, eth.EthereumTypedDataSignature, result)
         self.assertIn("Inner field", [t for t, _ in self.screens])
@@ -440,6 +449,7 @@ class TestRealSafeFixtures(Certified, Erc7730Harness, common.KeepKeyTest):
             ["Call %d of 8" % i for i in range(1, 9)])
 
     def test_single_owner_changes(self):
+        self.client.apply_policy("AdvancedMode", 1)
         for name in ("eth-add-owner", "eth-swap-owner"):
             with self.subTest(name=name):
                 result, _ = self._run(name)
