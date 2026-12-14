@@ -267,18 +267,22 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
 
     def test_an_unlimited_permit_is_warned_once_whatever_the_definition(self):
         _, _, walks = self._sign(PERMIT_BATCH, PERMIT_BATCH_DESCRIPTOR)
-        # Two field walks, then the values the definition never shows.
+        # Two field walks, then independent raw review of every signed field.
         self.assertEqual(walks, 3)
         pages = self._first_pages()
         self.assertEqual(
             [p for p in pages if p[0] == "UNLIMITED approval"],
             [("UNLIMITED approval", "details[0].amount\nuint160: UNLIMITED")])
-        # The amount was shown as its warning; it is not shown again.
+        # The warning is separate from the exact signed amount in raw review.
+        raw = [body for title, body in pages if title == "EIP-712 Message"]
         self.assertEqual(
-            [body.split("\n")[0] for title, body in pages
-             if title == "EIP-712 Message"],
-            ["details", "details[0].token", "details[0].expiration",
-             "details[0].nonce", "spender", "sigDeadline"])
+            [body.split("\n")[0] for body in raw],
+            ["details", "details[0].token", "details[0].amount",
+             "details[0].expiration", "details[0].nonce", "spender", "sigDeadline"])
+        self.assertEqual(raw[2], "details[0].amount\nuint160: " + str((1 << 160) - 1))
+        titles = [title for title, _ in pages]
+        self.assertLess(titles.index("UNLIMITED approval"),
+                        titles.index("EIP-712 Message"))
 
     def test_a_value_no_field_shows_is_shown_raw_once(self):
         _, _, walks = self._sign(MAIL, MAIL_FIRST_ONLY)
