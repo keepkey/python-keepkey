@@ -84,6 +84,26 @@ class TestReportVariantValidation(unittest.TestCase):
         self.assertEqual({'skipped-but-required'},
                          {status for _, _, _, status in failures})
 
+    def test_two_step_solana_tracks_release_product_and_capability(self):
+        results = catalog_results_with_solana_lut_skipped('7.17.0')
+        controls = [key for key in results if key.startswith('test_msg_solana_two_step::')]
+        self.assertEqual(7, len(controls))
+        for key in controls:
+            results[key] = 'skip'
+        missing = {'solana-lut-attestation'}
+        _, failures = REPORT.validate_junit('7.17.0', results, 'full', missing)
+        self.assertEqual({(key, 'skipped-but-required') for key in controls},
+                         {(module + '::' + method, status)
+                          for _, module, method, status in failures})
+        self.assertEqual((True, []), REPORT.validate_junit(
+            '7.17.0', results, 'full', missing | {'solana-two-step-signing'}))
+        self.assertEqual((True, []), REPORT.validate_junit(
+            '7.17.0', results, 'bitcoin-only', missing))
+        for key in controls:
+            del results[key]
+        self.assertEqual((True, []), REPORT.validate_junit(
+            '7.16.0', results, 'full', missing))
+
     def test_monero_rows_are_required_only_with_the_advertised_signer(self):
         results = catalog_results_with_solana_lut_skipped('7.17.0')
         controls = [key for key in results if key.startswith('test_msg_monero_')]

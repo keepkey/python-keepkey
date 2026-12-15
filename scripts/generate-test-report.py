@@ -2368,6 +2368,45 @@ SECTIONS = [
           'and never adds the Blind Sign screen: the certificate, not the policy, decides '
           'how the transaction is shown.',
           []),
+         ('S34', 'test_msg_solana_two_step', 'test_legacy_transfer',
+          'Review a SOL transfer before refreshing its blockhash',
+          'The signer and the recipient of 1.000000001 SOL appear during review. '
+          'One final press signs the refreshed legacy message. The signature fails '
+          'verification against the original message and a repeated Finish is refused.',
+          ['Transfer from', 'Send 1.000000001 SOL to recipient',
+           'Sign reviewed Solana transaction?']),
+         ('S35', 'test_msg_solana_two_step', 'test_v0_transfer',
+          'Review a version 0 SOL transfer in two steps',
+          'A v0 message with static accounts shows the same signer and amount. '
+          'The Ed25519 signature verifies only for the refreshed message.',
+          ['Transfer from', 'Send 1.000000001 SOL to recipient',
+           'Sign reviewed Solana transaction?']),
+         ('S36', 'test_msg_solana_two_step', 'test_certified_relay_deposit',
+          'Refresh a certified Relay deposit with AdvancedMode off',
+          'Review includes the network fee bound, 0.996374000 SOL, the vault '
+          'and the certificate attribution. Finish needs one approval and returns '
+          'a signature for the refreshed deposit.',
+          []),
+         ('S37', 'test_msg_solana_two_step', 'test_decline_then_review_again',
+          'Decline either step and start a fresh review',
+          'Declining the review or the final signature cancels the operation. '
+          'A retry shows identical review screens and uses a new challenge.',
+          []),
+         ('S38', 'test_msg_solana_two_step', 'test_unchanged_blockhash_consumes_review',
+          'Finish requires a new blockhash',
+          'Reusing the initial blockhash consumes the challenge. A later refresh '
+          'with the same challenge is also refused.',
+          []),
+         ('S39', 'test_msg_solana_two_step', 'test_changed_amount_consumes_review',
+          'The refreshed transfer must keep the reviewed amount',
+          'Changing the transfer by one lamport during refresh is refused before '
+          'confirmation and consumes the challenge.',
+          []),
+         ('S40', 'test_msg_solana_two_step', 'test_feature_poll_cancels_review',
+          'A feature poll ends the pending review',
+          'GetFeatures between review and refresh invalidates the challenge. '
+          'Finish then fails without a signing prompt.',
+          []),
      ]),
 
     ('T', 'TRON', '7.14.0',
@@ -3935,6 +3974,13 @@ _TEST_MIN_VERSION = {
      'test_certified_soltoshi_join_untrusted_definition_shows_base_units'): '7.16.0',
     ('test_msg_solana_schema_v2',
      'test_certified_soltoshi_join_ignores_blind_sign_policy'): '7.16.0',
+    ('test_msg_solana_two_step', 'test_legacy_transfer'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_v0_transfer'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_certified_relay_deposit'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_decline_then_review_again'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_unchanged_blockhash_consumes_review'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_changed_amount_consumes_review'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_feature_poll_cancels_review'): '7.17.0',
     ('test_msg_tron_signtx',
      'test_tron_usdt_unlimited_approve_names_spender'): '7.17.0',
     ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.17.0',
@@ -3990,6 +4036,7 @@ _TEST_CAPABILITY = {
 
 # Modules whose every row is gated in setUp on one staged capability.
 _MODULE_CAPABILITY = {
+    'test_msg_solana_two_step': 'solana-two-step-signing',
     'test_msg_ethereum_erc7730_safe': 'safe-typed-calls',
     'test_msg_monero_getaddress': 'monero-signing',
     'test_msg_monero_getwatchkey': 'monero-signing',
@@ -4332,6 +4379,7 @@ MUST_RUN_MODULES = {
     # loading regressed, all four would skip and the report would certify a
     # feature it never exercised.
     'test_msg_solana_lut_attestation': '7.15.0',
+    'test_msg_solana_two_step': '7.17.0',
     # Block 7b: every ERC-7730 runtime row in section EX is part of 7.15.
     'test_msg_ethereum_erc7730_runtime': '7.15.0',
     # Certified contacts: every row in section AB.
@@ -4352,6 +4400,7 @@ FULL_FEATURE_ONLY_MUST_RUN_MODULES = {
     'test_msg_monero_key_image',
     'test_msg_monero_sign_stream',
     'test_msg_ethereum_erc20_uniswap_liquidity',
+    'test_msg_solana_two_step',
     'test_msg_solana_lut_attestation',
     'test_msg_ethereum_erc7730_runtime',
     'test_msg_ethereum_certified_contacts',
