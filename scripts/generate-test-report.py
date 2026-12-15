@@ -524,6 +524,10 @@ def parse_junit(path):
 # Tests whose whole point is the ordered on-device review sequence — render
 # every review screen in order (who/what/why), not a single "best" thumbnail.
 FULL_SEQUENCE_TESTS = {
+    # Show both phases in order, including the final signing decision.
+    ('test_msg_solana_two_step', 'test_legacy_transfer'),
+    ('test_msg_solana_two_step', 'test_v0_transfer'),
+    ('test_msg_solana_two_step', 'test_certified_relay_deposit'),
     ('test_msg_zcash_sign_pczt_device',
      'test_shielded_output_review_is_two_screens'),
     # The additive invariant IS an ordered-sequence claim: the decoded screens
@@ -2371,7 +2375,7 @@ SECTIONS = [
          ('S34', 'test_msg_solana_two_step', 'test_legacy_transfer',
           'Review a SOL transfer before refreshing its blockhash',
           'The signer and the recipient of 1.000000001 SOL appear during review. '
-          'One final press signs the refreshed legacy message. The signature fails '
+          'A final hold signs the refreshed legacy message. The signature fails '
           'verification against the original message and a repeated Finish is refused.',
           ['Transfer from', 'Send 1.000000001 SOL to recipient',
            'Sign reviewed Solana transaction?']),
@@ -2384,9 +2388,10 @@ SECTIONS = [
          ('S36', 'test_msg_solana_two_step', 'test_certified_relay_deposit',
           'Refresh a certified Relay deposit with AdvancedMode off',
           'Review includes the network fee bound, 0.996374000 SOL, the vault '
-          'and the certificate attribution. Finish needs one approval and returns '
+          'and the certificate attribution. A final hold returns '
           'a signature for the refreshed deposit.',
-          []),
+          ['Relay Bridge', 'Network fee', 'Amount', 'Order 1/2', 'Order 2/2',
+           'Vault', 'Certificate', 'Sign reviewed Solana transaction?']),
          ('S37', 'test_msg_solana_two_step', 'test_decline_then_review_again',
           'Decline either step and start a fresh review',
           'Declining the review or the final signature cancels the operation. '
