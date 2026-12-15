@@ -41,6 +41,8 @@ class TestSolanaTwoStep(relay.SchemaReview):
         self.requires_release_capability("solana-two-step-signing")
         self.client.apply_policy("AdvancedMode", False)
         self.signer = self._signer()
+        # The AdvancedMode policy prompt belongs to fixture setup.
+        self.client.reset_screenshots()
 
     def _transfer(self, blockhash, v0=False, amount=1000000001):
         # Three static accounts. Only the fee payer signs. The v0 form has

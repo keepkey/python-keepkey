@@ -84,6 +84,15 @@ class TestReportVariantValidation(unittest.TestCase):
         self.assertEqual({'skipped-but-required'},
                          {status for _, _, _, status in failures})
 
+    def test_solana_two_step_walkthroughs(self):
+        expected = {'test_msg_solana_two_step::' + method for method in
+                    ('test_legacy_transfer', 'test_v0_transfer',
+                     'test_certified_relay_deposit')}
+        for version, wanted in [('7.16.0', set()), ('7.17.0', expected)]:
+            chosen = REPORT.screenshot_test_list(version).splitlines()
+            self.assertEqual(wanted, {key for key in chosen
+                                      if key.startswith('test_msg_solana_two_step::')})
+
     def test_two_step_solana_tracks_release_product_and_capability(self):
         results = catalog_results_with_solana_lut_skipped('7.17.0')
         controls = [key for key in results if key.startswith('test_msg_solana_two_step::')]
