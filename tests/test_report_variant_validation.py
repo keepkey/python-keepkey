@@ -245,7 +245,7 @@ class TestDeviceCoverage(unittest.TestCase):
         catalog = [(m, k) for section in REPORT._active_sections(self.VERSION)
                    for _, m, k, _, _, _ in section[-1] if m in REPORT._DEVICE_PRODUCTS]
         self.assertCountEqual(expected, catalog)
-        self.assertEqual({'test_msg_ton_signtx'}, {
+        self.assertEqual({'test_msg_ton_signtx', 'test_msg_near_deposit'}, {
             m for m, product in REPORT._DEVICE_PRODUCTS.items() if product == 'full'})
         self.assertEqual({'test_msg_bitcoin_only_variant'}, {
             m for m, product in REPORT._DEVICE_PRODUCTS.items() if product == 'bitcoin-only'})

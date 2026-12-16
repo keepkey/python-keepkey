@@ -3692,6 +3692,36 @@ JUNIT_MISSING_CAPABILITIES = set()
 # Each row belongs to an existing section. The minimum applies to the
 # evidence requirement, including tests which also run on older releases.
 _DEVICE_ROWS = (
+    ('E29', 'test_msg_near_deposit', 'test_wrong_wallet',
+     'Reject payout and refund to another account',
+     'A genuine 1Click proof for a different wallet fails before review.'),
+    ('E30', 'test_msg_near_deposit', 'test_active_wallet_and_pin',
+     'Use the active wallet and require the PIN',
+     'Cancelling the PIN stops signing. A different passphrase changes the derived account.'),
+    ('E31', 'test_msg_near_deposit', 'test_proof_and_account_are_mandatory',
+     'Require the 1Click signature and account path',
+     'Malformed, altered and mismatched quotes fail before review.'),
+    ('E32', 'test_msg_near_deposit', 'test_payment_and_fees_are_bound',
+     'Check the exact ETH deposit and maximum fee',
+     'A changed chain, destination, amount or inconsistent fee fields stop signing.'),
+    ('E33', 'test_msg_near_deposit', 'test_only_exact_usdt_transfer',
+     'Check all 68 bytes of the USDT transfer',
+     'Reject approvals, extra data, other contracts and malformed ABI arguments.'),
+    ('E34', 'test_msg_near_deposit', 'test_noncanonical_frames',
+     'Require a single canonical proof and payment',
+     'Duplicate, unknown, truncated and reordered wire fields fail before review.'),
+    ('E35', 'test_msg_near_deposit', 'test_cancel_each_page_and_forget_review',
+     'Cancel each 1Click prompt',
+     'Each refusal ends the operation. An ordinary transfer never inherits the label.'),
+    ('E36', 'test_msg_near_deposit', 'test_interrupted_review_is_terminal',
+     'End interrupted 1Click reviews',
+     'Unrelated requests and a session reset prevent completion.'),
+    ('E37', 'test_msg_near_deposit', 'test_client_never_downgrades_or_streams',
+     'Require dedicated 1Click signing',
+     'Missing capability, partial replies and requests for extra data stop the client.'),
+    ('L12', 'test_msg_bitcoin_only_variant', 'test_near_deposit_has_no_capability_or_handler',
+     'Keep 1Click out of Bitcoin-only firmware',
+     'The device omits the capability and rejects the operation as unknown.'),
     ('C41', 'test_msg_changepin', 'test_set_failed',
      'Mismatched entries leave the PIN unset',
      'The first PIN setup fails when the two entries differ. A protected ping still succeeds without a PIN.'),
@@ -3768,6 +3798,22 @@ _DEVICE_ROWS = (
      'Reject an oversized TON payload',
      'A 1,025-byte transaction exceeds the 1,024-byte protocol limit. The request cannot complete.'),
 )
+for _id, _asset, _kind, _pair in (
+        ('E25', 'eth', 'legacy', 'ETH to USDT'),
+        ('E26', 'eth', 'eip1559', 'ETH to USDT'),
+        ('E27', 'usdt', 'legacy', 'USDT to ETH'),
+        ('E28', 'usdt', 'eip1559', 'USDT to ETH')):
+    _mod = 'test_msg_near_deposit'
+    _method = 'test_' + _asset + '_' + _kind
+    _tests = next(section[-1] for section in SECTIONS if section[0] == 'E')
+    _tests.append((_id, _mod, _method,
+                   'NEAR 1Click on Ethereum, ' + _pair +
+                   (' (EIP-1559)' if _kind == 'eip1559' else ' (legacy)'),
+                   'A historical 1Click quote for the public test wallet binds the exact payment. '
+                   'The test recovers the signer from the independently encoded transaction.',
+                   ['Input and minimum payout', 'Quoted fees and issue time',
+                    'Deposit and deadline', 'Maximum gas and final hold']))
+    _TEST_MIN_VERSION[_mod, _method] = '7.17.0'
 for _id, _mod, _method, _title, _context in _DEVICE_ROWS:
     _tests = next(section[-1] for section in SECTIONS if section[0] == _id[0])
     _tests.append((_id, _mod, _method, _title, _context, []))
@@ -3785,6 +3831,7 @@ _DEVICE_PRODUCTS = {
     'test_msg_recoverydevice_cipher': 'both',
     'test_msg_recoverydevice_cipher_dryrun': 'both',
     'test_msg_ton_signtx': 'full',
+    'test_msg_near_deposit': 'full',
     'test_msg_bitcoin_only_variant': 'bitcoin-only',
 }
 

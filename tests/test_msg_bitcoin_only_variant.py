@@ -384,6 +384,14 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
     # L5 -- stripped coin NAMES are refused
     # ------------------------------------------------------------------
 
+    def test_near_deposit_has_no_capability_or_handler(self):
+        self.assertNotIn(proto.Features.CAPABILITY_NEAR_1CLICK_EVM_V1,
+                         self.client.features.capabilities)
+        msg = messages_eth.EthereumSignNearDeposit(
+            version=1, address_n=BIP44_PATH, manager_signature=bytes(64),
+            quote_projection=b'{}', payment=messages_eth.EthereumSignTx())
+        self._assert_unknown_message('EthereumSignNearDeposit', self._probe(msg))
+
     def test_altcoin_coin_names_are_refused(self):
         """A stripped coin is refused by name, on a handler that still exists.
 
