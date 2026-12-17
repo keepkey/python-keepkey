@@ -968,38 +968,23 @@ class ProtocolMixin(object):
             return response.signature_v, response.signature_r, response.signature_s
 
     @session
-    def ethereum_sign_near_deposit(self, n, payment, quote_projection, manager_signature):
-        """Sign a single Ethereum mainnet 1Click deposit with on-device proof.
-
-        Returns the complete EthereumTxRequest including the transaction hash.
-        The caller must check the order, freshness and returned signature.
-        Never fall back to ordinary transaction signing on any failure.
-        """
-        if proto.Features.CAPABILITY_NEAR_1CLICK_EVM_V1 not in self.features.capabilities:
-            raise RuntimeError("Firmware does not support 1Click deposits")
-        path = self._convert_prime(n)
-        if path != [0x8000002c, 0x8000003c, 0x80000000, 0, 0]:
-            raise ValueError("1Click requires m/44'/60'/0'/0/0")
+    def near_swap_order(self, quote_projection, manager_signature,
+                        payout_address_n=(), payout_script_type=None,
+                        refund_address_n=(), refund_script_type=None):
+        """Review one signed order. Omit a path for an external address."""
+        if proto.Features.CAPABILITY_NEAR_SWAP_ORDER not in self.features.capabilities:
+            raise RuntimeError("Firmware does not support 1Click orders")
         if (not isinstance(quote_projection, bytes) or
                 not 1 <= len(quote_projection) <= 1536 or
-                not isinstance(manager_signature, bytes) or len(manager_signature) != 64):
-            raise ValueError("Invalid 1Click proof")
-        if (not isinstance(payment, eth_proto.EthereumSignTx) or
-                payment.address_n or payment.to_address_n or payment.chain_id != 1 or
-                not payment.HasField('type') or payment.type not in (0, 2) or
-                payment.data_length != len(payment.data_initial_chunk) or
-                payment.data_length not in (0, 68)):
-            raise ValueError("Expected a complete, single 1Click payment")
-        request = eth_proto.EthereumSignNearDeposit(
-            version=1, address_n=path, payment=payment,
-            quote_projection=quote_projection, manager_signature=manager_signature)
-        expected_v = (0, 1) if request.payment.type == 2 else (37, 38)
-        response = self.call(request)
-        if (not isinstance(response, eth_proto.EthereumTxRequest) or
-                response.HasField('data_length') or not response.HasField('signature_v') or
-                response.signature_v not in expected_v or len(response.hash) != 32 or
-                len(response.signature_r) != 32 or len(response.signature_s) != 32):
-            raise RuntimeError("Unexpected 1Click signing response")
+                not isinstance(manager_signature, bytes) or len(manager_signature) != 64 or
+                len(payout_address_n) > 8 or len(refund_address_n) > 8):
+            raise ValueError("Invalid 1Click proof or path")
+        response = self.call(proto.NearSwapOrder(
+            version=1, quote_projection=quote_projection, manager_signature=manager_signature,
+            payout_address_n=self._convert_prime(payout_address_n), payout_script_type=payout_script_type,
+            refund_address_n=self._convert_prime(refund_address_n), refund_script_type=refund_script_type))
+        if not isinstance(response, proto.Success):
+            raise RuntimeError("Unexpected 1Click response")
         return response
 
     @expect(eos_proto.EosPublicKey)

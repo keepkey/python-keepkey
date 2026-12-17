@@ -21,7 +21,7 @@ DESCRIPTOR = _descriptor.FileDescriptor(
   name='messages-ethereum.proto',
   package='',
   syntax='proto2',
-  serialized_pb=_b('\n\x17messages-ethereum.proto\x1a\x0btypes.proto\"=\n\x12\x45thereumGetAddress\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x14\n\x0cshow_display\x18\x02 \x01(\x08\"7\n\x0f\x45thereumAddress\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x02(\x0c\x12\x13\n\x0b\x61\x64\x64ress_str\x18\x02 \x01(\t\"\x95\x03\n\x0e\x45thereumSignTx\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\r\n\x05nonce\x18\x02 \x01(\x0c\x12\x11\n\tgas_price\x18\x03 \x01(\x0c\x12\x11\n\tgas_limit\x18\x04 \x01(\x0c\x12\n\n\x02to\x18\x05 \x01(\x0c\x12\r\n\x05value\x18\x06 \x01(\x0c\x12\x1a\n\x12\x64\x61ta_initial_chunk\x18\x07 \x01(\x0c\x12\x13\n\x0b\x64\x61ta_length\x18\x08 \x01(\r\x12\x14\n\x0cto_address_n\x18\t \x03(\r\x12(\n\x0c\x61\x64\x64ress_type\x18\n \x01(\x0e\x32\x12.OutputAddressType\x12\x10\n\x08\x63hain_id\x18\x0c \x01(\r\x12\x17\n\x0fmax_fee_per_gas\x18\r \x01(\x0c\x12 \n\x18max_priority_fee_per_gas\x18\x0e \x01(\x0c\x12\x13\n\x0btoken_value\x18\x64 \x01(\x0c\x12\x10\n\x08token_to\x18\x65 \x01(\x0c\x12\x16\n\x0etoken_shortcut\x18\x66 \x01(\t\x12\x0f\n\x07tx_type\x18g \x01(\r\x12\x0c\n\x04type\x18h \x01(\rJ\x04\x08\x0b\x10\x0c\"\x98\x01\n\x17\x45thereumSignNearDeposit\x12\x0f\n\x07version\x18\x01 \x02(\r\x12\x15\n\taddress_n\x18\x02 \x03(\rB\x02\x10\x01\x12\x19\n\x11manager_signature\x18\x03 \x02(\x0c\x12\x18\n\x10quote_projection\x18\x04 \x02(\x0c\x12 \n\x07payment\x18\x05 \x02(\x0b\x32\x0f.EthereumSignTx\"\x8c\x01\n\x11\x45thereumTxRequest\x12\x13\n\x0b\x64\x61ta_length\x18\x01 \x01(\r\x12\x13\n\x0bsignature_v\x18\x02 \x01(\r\x12\x13\n\x0bsignature_r\x18\x03 \x01(\x0c\x12\x13\n\x0bsignature_s\x18\x04 \x01(\x0c\x12\x0c\n\x04hash\x18\x05 \x01(\x0c\x12\x15\n\rsignature_der\x18\x06 \x01(\x0c\"#\n\rEthereumTxAck\x12\x12\n\ndata_chunk\x18\x01 \x01(\x0c\"V\n\x12\x45thereumTxMetadata\x12\x16\n\x0esigned_payload\x18\x01 \x01(\x0c\x12\x18\n\x10metadata_version\x18\x02 \x01(\r\x12\x0e\n\x06key_id\x18\x03 \x01(\r\"F\n\x13\x45thereumMetadataAck\x12\x16\n\x0e\x63lassification\x18\x01 \x02(\r\x12\x17\n\x0f\x64isplay_summary\x18\x02 \x01(\t\"\x8c\x01\n\x13LoadClearsignSigner\x12\x0e\n\x06key_id\x18\x01 \x01(\r\x12\x0e\n\x06pubkey\x18\x02 \x01(\x0c\x12\r\n\x05\x61lias\x18\x03 \x01(\t\x12\x0c\n\x04icon\x18\x04 \x01(\x0c\x12\x12\n\nicon_width\x18\x05 \x01(\r\x12\x13\n\x0bicon_height\x18\x06 \x01(\r\x12\x0f\n\x07persist\x18\x07 \x01(\x08\"9\n\x13\x45thereumSignMessage\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x0f\n\x07message\x18\x02 \x02(\x0c\"L\n\x15\x45thereumVerifyMessage\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\x0c\x12\x11\n\tsignature\x18\x02 \x01(\x0c\x12\x0f\n\x07message\x18\x03 \x01(\x0c\">\n\x18\x45thereumMessageSignature\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\x0c\x12\x11\n\tsignature\x18\x02 \x01(\x0c\"_\n\x15\x45thereumSignTypedHash\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x1d\n\x15\x64omain_separator_hash\x18\x02 \x02(\x0c\x12\x14\n\x0cmessage_hash\x18\x03 \x01(\x0c\"\x8b\x01\n\x1a\x45thereumTypedDataSignature\x12\x11\n\tsignature\x18\x01 \x02(\x0c\x12\x0f\n\x07\x61\x64\x64ress\x18\x02 \x02(\t\x12\x1d\n\x15\x64omain_separator_hash\x18\x03 \x01(\x0c\x12\x14\n\x0chas_msg_hash\x18\x04 \x02(\x08\x12\x14\n\x0cmessage_hash\x18\x05 \x01(\x0c\"\x85\x01\n\x16\x45thereum712TypesValues\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x13\n\x0b\x65ip712types\x18\x02 \x02(\t\x12\x17\n\x0f\x65ip712primetype\x18\x03 \x02(\t\x12\x12\n\neip712data\x18\x04 \x02(\t\x12\x16\n\x0e\x65ip712typevals\x18\x05 \x02(\r\"b\n\x15\x45thereumSignTypedData\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x14\n\x0cprimary_type\x18\x02 \x02(\t\x12 \n\x12metamask_v4_compat\x18\x03 \x01(\x08:\x04true\".\n\x1e\x45thereumTypedDataStructRequest\x12\x0c\n\x04name\x18\x01 \x02(\t\"\xbe\x03\n\x1a\x45thereumTypedDataStructAck\x12\x41\n\x07members\x18\x01 \x03(\x0b\x32\x30.EthereumTypedDataStructAck.EthereumStructMember\x1a\x61\n\x14\x45thereumStructMember\x12;\n\x04type\x18\x01 \x02(\x0b\x32-.EthereumTypedDataStructAck.EthereumFieldType\x12\x0c\n\x04name\x18\x02 \x02(\t\x1a\x8d\x01\n\x11\x45thereumFieldType\x12?\n\tdata_type\x18\x01 \x02(\x0e\x32,.EthereumTypedDataStructAck.EthereumDataType\x12\x0c\n\x04size\x18\x02 \x01(\r\x12\x13\n\x0bstruct_name\x18\x03 \x01(\t\x12\x14\n\x0c\x61rray_levels\x18\x04 \x03(\r\"j\n\x10\x45thereumDataType\x12\x08\n\x04UINT\x10\x01\x12\x07\n\x03INT\x10\x02\x12\t\n\x05\x42YTES\x10\x03\x12\n\n\x06STRING\x10\x04\x12\x08\n\x04\x42OOL\x10\x05\x12\x0b\n\x07\x41\x44\x44RESS\x10\x06\x12\t\n\x05\x41RRAY\x10\x07\x12\n\n\x06STRUCT\x10\x08\"J\n\x1d\x45thereumTypedDataValueRequest\x12\x13\n\x0bmember_path\x18\x01 \x03(\r\x12\x14\n\x0cvalue_offset\x18\x02 \x01(\r\"\\\n\x19\x45thereumTypedDataValueAck\x12\r\n\x05value\x18\x01 \x02(\x0c\x12\x1a\n\x12value_total_length\x18\x02 \x01(\r\x12\x14\n\x0cvalue_offset\x18\x03 \x01(\r\"h\n\x1b\x45thereumClearSignDefinition\x12\x15\n\rdefinition_id\x18\x01 \x02(\x0c\x12\x0e\n\x06offset\x18\x02 \x02(\r\x12\x14\n\x0ctotal_length\x18\x03 \x02(\r\x12\x0c\n\x04\x64\x61ta\x18\x04 \x02(\x0c\"^\n\x1e\x45thereumClearSignDefinitionAck\x12\x15\n\rdefinition_id\x18\x01 \x02(\x0c\x12\x13\n\x0bnext_offset\x18\x02 \x02(\r\x12\x10\n\x08\x63omplete\x18\x03 \x02(\x08\"\xf3\x01\n\"EthereumClearSignDefinitionRequest\x12.\n\x04kind\x18\x01 \x02(\x0e\x32 .EthereumClearSignDefinitionKind\x12\x14\n\x08\x63hain_id\x18\x02 \x02(\x04\x42\x02\x30\x01\x12\x18\n\x10\x63ontract_address\x18\x03 \x01(\x0c\x12\x1d\n\x15selector_or_type_hash\x18\x04 \x01(\x0c\x12\x15\n\rdefinition_id\x18\x05 \x01(\x0c\x12\x0e\n\x06offset\x18\x06 \x02(\r\x12\x0e\n\x06length\x18\x07 \x02(\r\x12\x17\n\x0frecursion_depth\x18\x08 \x01(\r\"m\n EthereumClearSignDefinitionChunk\x12\x15\n\rdefinition_id\x18\x01 \x02(\x0c\x12\x0e\n\x06offset\x18\x02 \x02(\r\x12\x14\n\x0ctotal_length\x18\x03 \x02(\r\x12\x0c\n\x04\x64\x61ta\x18\x04 \x02(\x0c*s\n\x1f\x45thereumClearSignDefinitionKind\x12\x14\n\x10\x45RC7730_CALLDATA\x10\x01\x12\x12\n\x0e\x45RC7730_EIP712\x10\x02\x12\x11\n\rERC7730_TOKEN\x10\x03\x12\x13\n\x0f\x45RC7730_NETWORK\x10\x04\x42\x34\n\x1a\x63om.keepkey.deviceprotocolB\x16KeepKeyMessageEthereum')
+  serialized_pb=_b('\n\x17messages-ethereum.proto\x1a\x0btypes.proto\"=\n\x12\x45thereumGetAddress\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x14\n\x0cshow_display\x18\x02 \x01(\x08\"7\n\x0f\x45thereumAddress\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x02(\x0c\x12\x13\n\x0b\x61\x64\x64ress_str\x18\x02 \x01(\t\"\x95\x03\n\x0e\x45thereumSignTx\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\r\n\x05nonce\x18\x02 \x01(\x0c\x12\x11\n\tgas_price\x18\x03 \x01(\x0c\x12\x11\n\tgas_limit\x18\x04 \x01(\x0c\x12\n\n\x02to\x18\x05 \x01(\x0c\x12\r\n\x05value\x18\x06 \x01(\x0c\x12\x1a\n\x12\x64\x61ta_initial_chunk\x18\x07 \x01(\x0c\x12\x13\n\x0b\x64\x61ta_length\x18\x08 \x01(\r\x12\x14\n\x0cto_address_n\x18\t \x03(\r\x12(\n\x0c\x61\x64\x64ress_type\x18\n \x01(\x0e\x32\x12.OutputAddressType\x12\x10\n\x08\x63hain_id\x18\x0c \x01(\r\x12\x17\n\x0fmax_fee_per_gas\x18\r \x01(\x0c\x12 \n\x18max_priority_fee_per_gas\x18\x0e \x01(\x0c\x12\x13\n\x0btoken_value\x18\x64 \x01(\x0c\x12\x10\n\x08token_to\x18\x65 \x01(\x0c\x12\x16\n\x0etoken_shortcut\x18\x66 \x01(\t\x12\x0f\n\x07tx_type\x18g \x01(\r\x12\x0c\n\x04type\x18h \x01(\rJ\x04\x08\x0b\x10\x0c\"\x8c\x01\n\x11\x45thereumTxRequest\x12\x13\n\x0b\x64\x61ta_length\x18\x01 \x01(\r\x12\x13\n\x0bsignature_v\x18\x02 \x01(\r\x12\x13\n\x0bsignature_r\x18\x03 \x01(\x0c\x12\x13\n\x0bsignature_s\x18\x04 \x01(\x0c\x12\x0c\n\x04hash\x18\x05 \x01(\x0c\x12\x15\n\rsignature_der\x18\x06 \x01(\x0c\"#\n\rEthereumTxAck\x12\x12\n\ndata_chunk\x18\x01 \x01(\x0c\"V\n\x12\x45thereumTxMetadata\x12\x16\n\x0esigned_payload\x18\x01 \x01(\x0c\x12\x18\n\x10metadata_version\x18\x02 \x01(\r\x12\x0e\n\x06key_id\x18\x03 \x01(\r\"F\n\x13\x45thereumMetadataAck\x12\x16\n\x0e\x63lassification\x18\x01 \x02(\r\x12\x17\n\x0f\x64isplay_summary\x18\x02 \x01(\t\"\x8c\x01\n\x13LoadClearsignSigner\x12\x0e\n\x06key_id\x18\x01 \x01(\r\x12\x0e\n\x06pubkey\x18\x02 \x01(\x0c\x12\r\n\x05\x61lias\x18\x03 \x01(\t\x12\x0c\n\x04icon\x18\x04 \x01(\x0c\x12\x12\n\nicon_width\x18\x05 \x01(\r\x12\x13\n\x0bicon_height\x18\x06 \x01(\r\x12\x0f\n\x07persist\x18\x07 \x01(\x08\"9\n\x13\x45thereumSignMessage\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x0f\n\x07message\x18\x02 \x02(\x0c\"L\n\x15\x45thereumVerifyMessage\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\x0c\x12\x11\n\tsignature\x18\x02 \x01(\x0c\x12\x0f\n\x07message\x18\x03 \x01(\x0c\">\n\x18\x45thereumMessageSignature\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\x0c\x12\x11\n\tsignature\x18\x02 \x01(\x0c\"_\n\x15\x45thereumSignTypedHash\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x1d\n\x15\x64omain_separator_hash\x18\x02 \x02(\x0c\x12\x14\n\x0cmessage_hash\x18\x03 \x01(\x0c\"\x8b\x01\n\x1a\x45thereumTypedDataSignature\x12\x11\n\tsignature\x18\x01 \x02(\x0c\x12\x0f\n\x07\x61\x64\x64ress\x18\x02 \x02(\t\x12\x1d\n\x15\x64omain_separator_hash\x18\x03 \x01(\x0c\x12\x14\n\x0chas_msg_hash\x18\x04 \x02(\x08\x12\x14\n\x0cmessage_hash\x18\x05 \x01(\x0c\"\x85\x01\n\x16\x45thereum712TypesValues\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x13\n\x0b\x65ip712types\x18\x02 \x02(\t\x12\x17\n\x0f\x65ip712primetype\x18\x03 \x02(\t\x12\x12\n\neip712data\x18\x04 \x02(\t\x12\x16\n\x0e\x65ip712typevals\x18\x05 \x02(\r\"b\n\x15\x45thereumSignTypedData\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x14\n\x0cprimary_type\x18\x02 \x02(\t\x12 \n\x12metamask_v4_compat\x18\x03 \x01(\x08:\x04true\".\n\x1e\x45thereumTypedDataStructRequest\x12\x0c\n\x04name\x18\x01 \x02(\t\"\xbe\x03\n\x1a\x45thereumTypedDataStructAck\x12\x41\n\x07members\x18\x01 \x03(\x0b\x32\x30.EthereumTypedDataStructAck.EthereumStructMember\x1a\x61\n\x14\x45thereumStructMember\x12;\n\x04type\x18\x01 \x02(\x0b\x32-.EthereumTypedDataStructAck.EthereumFieldType\x12\x0c\n\x04name\x18\x02 \x02(\t\x1a\x8d\x01\n\x11\x45thereumFieldType\x12?\n\tdata_type\x18\x01 \x02(\x0e\x32,.EthereumTypedDataStructAck.EthereumDataType\x12\x0c\n\x04size\x18\x02 \x01(\r\x12\x13\n\x0bstruct_name\x18\x03 \x01(\t\x12\x14\n\x0c\x61rray_levels\x18\x04 \x03(\r\"j\n\x10\x45thereumDataType\x12\x08\n\x04UINT\x10\x01\x12\x07\n\x03INT\x10\x02\x12\t\n\x05\x42YTES\x10\x03\x12\n\n\x06STRING\x10\x04\x12\x08\n\x04\x42OOL\x10\x05\x12\x0b\n\x07\x41\x44\x44RESS\x10\x06\x12\t\n\x05\x41RRAY\x10\x07\x12\n\n\x06STRUCT\x10\x08\"J\n\x1d\x45thereumTypedDataValueRequest\x12\x13\n\x0bmember_path\x18\x01 \x03(\r\x12\x14\n\x0cvalue_offset\x18\x02 \x01(\r\"\\\n\x19\x45thereumTypedDataValueAck\x12\r\n\x05value\x18\x01 \x02(\x0c\x12\x1a\n\x12value_total_length\x18\x02 \x01(\r\x12\x14\n\x0cvalue_offset\x18\x03 \x01(\r\"h\n\x1b\x45thereumClearSignDefinition\x12\x15\n\rdefinition_id\x18\x01 \x02(\x0c\x12\x0e\n\x06offset\x18\x02 \x02(\r\x12\x14\n\x0ctotal_length\x18\x03 \x02(\r\x12\x0c\n\x04\x64\x61ta\x18\x04 \x02(\x0c\"^\n\x1e\x45thereumClearSignDefinitionAck\x12\x15\n\rdefinition_id\x18\x01 \x02(\x0c\x12\x13\n\x0bnext_offset\x18\x02 \x02(\r\x12\x10\n\x08\x63omplete\x18\x03 \x02(\x08\"\xf3\x01\n\"EthereumClearSignDefinitionRequest\x12.\n\x04kind\x18\x01 \x02(\x0e\x32 .EthereumClearSignDefinitionKind\x12\x14\n\x08\x63hain_id\x18\x02 \x02(\x04\x42\x02\x30\x01\x12\x18\n\x10\x63ontract_address\x18\x03 \x01(\x0c\x12\x1d\n\x15selector_or_type_hash\x18\x04 \x01(\x0c\x12\x15\n\rdefinition_id\x18\x05 \x01(\x0c\x12\x0e\n\x06offset\x18\x06 \x02(\r\x12\x0e\n\x06length\x18\x07 \x02(\r\x12\x17\n\x0frecursion_depth\x18\x08 \x01(\r\"m\n EthereumClearSignDefinitionChunk\x12\x15\n\rdefinition_id\x18\x01 \x02(\x0c\x12\x0e\n\x06offset\x18\x02 \x02(\r\x12\x14\n\x0ctotal_length\x18\x03 \x02(\r\x12\x0c\n\x04\x64\x61ta\x18\x04 \x02(\x0c*s\n\x1f\x45thereumClearSignDefinitionKind\x12\x14\n\x10\x45RC7730_CALLDATA\x10\x01\x12\x12\n\x0e\x45RC7730_EIP712\x10\x02\x12\x11\n\rERC7730_TOKEN\x10\x03\x12\x13\n\x0f\x45RC7730_NETWORK\x10\x04\x42\x34\n\x1a\x63om.keepkey.deviceprotocolB\x16KeepKeyMessageEthereum')
   ,
   dependencies=[types__pb2.DESCRIPTOR,])
 
@@ -50,8 +50,8 @@ _ETHEREUMCLEARSIGNDEFINITIONKIND = _descriptor.EnumDescriptor(
   ],
   containing_type=None,
   options=None,
-  serialized_start=3108,
-  serialized_end=3223,
+  serialized_start=2953,
+  serialized_end=3068,
 )
 _sym_db.RegisterEnumDescriptor(_ETHEREUMCLEARSIGNDEFINITIONKIND)
 
@@ -103,8 +103,8 @@ _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMDATATYPE = _descriptor.EnumDescriptor(
   ],
   containing_type=None,
   options=None,
-  serialized_start=2271,
-  serialized_end=2377,
+  serialized_start=2116,
+  serialized_end=2222,
 )
 _sym_db.RegisterEnumDescriptor(_ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMDATATYPE)
 
@@ -335,65 +335,6 @@ _ETHEREUMSIGNTX = _descriptor.Descriptor(
 )
 
 
-_ETHEREUMSIGNNEARDEPOSIT = _descriptor.Descriptor(
-  name='EthereumSignNearDeposit',
-  full_name='EthereumSignNearDeposit',
-  filename=None,
-  file=DESCRIPTOR,
-  containing_type=None,
-  fields=[
-    _descriptor.FieldDescriptor(
-      name='version', full_name='EthereumSignNearDeposit.version', index=0,
-      number=1, type=13, cpp_type=3, label=2,
-      has_default_value=False, default_value=0,
-      message_type=None, enum_type=None, containing_type=None,
-      is_extension=False, extension_scope=None,
-      options=None, file=DESCRIPTOR),
-    _descriptor.FieldDescriptor(
-      name='address_n', full_name='EthereumSignNearDeposit.address_n', index=1,
-      number=2, type=13, cpp_type=3, label=3,
-      has_default_value=False, default_value=[],
-      message_type=None, enum_type=None, containing_type=None,
-      is_extension=False, extension_scope=None,
-      options=_descriptor._ParseOptions(descriptor_pb2.FieldOptions(), _b('\020\001')), file=DESCRIPTOR),
-    _descriptor.FieldDescriptor(
-      name='manager_signature', full_name='EthereumSignNearDeposit.manager_signature', index=2,
-      number=3, type=12, cpp_type=9, label=2,
-      has_default_value=False, default_value=_b(""),
-      message_type=None, enum_type=None, containing_type=None,
-      is_extension=False, extension_scope=None,
-      options=None, file=DESCRIPTOR),
-    _descriptor.FieldDescriptor(
-      name='quote_projection', full_name='EthereumSignNearDeposit.quote_projection', index=3,
-      number=4, type=12, cpp_type=9, label=2,
-      has_default_value=False, default_value=_b(""),
-      message_type=None, enum_type=None, containing_type=None,
-      is_extension=False, extension_scope=None,
-      options=None, file=DESCRIPTOR),
-    _descriptor.FieldDescriptor(
-      name='payment', full_name='EthereumSignNearDeposit.payment', index=4,
-      number=5, type=11, cpp_type=10, label=2,
-      has_default_value=False, default_value=None,
-      message_type=None, enum_type=None, containing_type=None,
-      is_extension=False, extension_scope=None,
-      options=None, file=DESCRIPTOR),
-  ],
-  extensions=[
-  ],
-  nested_types=[],
-  enum_types=[
-  ],
-  options=None,
-  is_extendable=False,
-  syntax='proto2',
-  extension_ranges=[],
-  oneofs=[
-  ],
-  serialized_start=569,
-  serialized_end=721,
-)
-
-
 _ETHEREUMTXREQUEST = _descriptor.Descriptor(
   name='EthereumTxRequest',
   full_name='EthereumTxRequest',
@@ -455,8 +396,8 @@ _ETHEREUMTXREQUEST = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=724,
-  serialized_end=864,
+  serialized_start=569,
+  serialized_end=709,
 )
 
 
@@ -486,8 +427,8 @@ _ETHEREUMTXACK = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=866,
-  serialized_end=901,
+  serialized_start=711,
+  serialized_end=746,
 )
 
 
@@ -531,8 +472,8 @@ _ETHEREUMTXMETADATA = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=903,
-  serialized_end=989,
+  serialized_start=748,
+  serialized_end=834,
 )
 
 
@@ -569,8 +510,8 @@ _ETHEREUMMETADATAACK = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=991,
-  serialized_end=1061,
+  serialized_start=836,
+  serialized_end=906,
 )
 
 
@@ -642,8 +583,8 @@ _LOADCLEARSIGNSIGNER = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1064,
-  serialized_end=1204,
+  serialized_start=909,
+  serialized_end=1049,
 )
 
 
@@ -680,8 +621,8 @@ _ETHEREUMSIGNMESSAGE = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1206,
-  serialized_end=1263,
+  serialized_start=1051,
+  serialized_end=1108,
 )
 
 
@@ -725,8 +666,8 @@ _ETHEREUMVERIFYMESSAGE = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1265,
-  serialized_end=1341,
+  serialized_start=1110,
+  serialized_end=1186,
 )
 
 
@@ -763,8 +704,8 @@ _ETHEREUMMESSAGESIGNATURE = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1343,
-  serialized_end=1405,
+  serialized_start=1188,
+  serialized_end=1250,
 )
 
 
@@ -808,8 +749,8 @@ _ETHEREUMSIGNTYPEDHASH = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1407,
-  serialized_end=1502,
+  serialized_start=1252,
+  serialized_end=1347,
 )
 
 
@@ -867,8 +808,8 @@ _ETHEREUMTYPEDDATASIGNATURE = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1505,
-  serialized_end=1644,
+  serialized_start=1350,
+  serialized_end=1489,
 )
 
 
@@ -926,8 +867,8 @@ _ETHEREUM712TYPESVALUES = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1647,
-  serialized_end=1780,
+  serialized_start=1492,
+  serialized_end=1625,
 )
 
 
@@ -971,8 +912,8 @@ _ETHEREUMSIGNTYPEDDATA = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1782,
-  serialized_end=1880,
+  serialized_start=1627,
+  serialized_end=1725,
 )
 
 
@@ -1002,8 +943,8 @@ _ETHEREUMTYPEDDATASTRUCTREQUEST = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1882,
-  serialized_end=1928,
+  serialized_start=1727,
+  serialized_end=1773,
 )
 
 
@@ -1040,8 +981,8 @@ _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMSTRUCTMEMBER = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=2028,
-  serialized_end=2125,
+  serialized_start=1873,
+  serialized_end=1970,
 )
 
 _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMFIELDTYPE = _descriptor.Descriptor(
@@ -1091,8 +1032,8 @@ _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMFIELDTYPE = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=2128,
-  serialized_end=2269,
+  serialized_start=1973,
+  serialized_end=2114,
 )
 
 _ETHEREUMTYPEDDATASTRUCTACK = _descriptor.Descriptor(
@@ -1122,8 +1063,8 @@ _ETHEREUMTYPEDDATASTRUCTACK = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=1931,
-  serialized_end=2377,
+  serialized_start=1776,
+  serialized_end=2222,
 )
 
 
@@ -1160,8 +1101,8 @@ _ETHEREUMTYPEDDATAVALUEREQUEST = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=2379,
-  serialized_end=2453,
+  serialized_start=2224,
+  serialized_end=2298,
 )
 
 
@@ -1205,8 +1146,8 @@ _ETHEREUMTYPEDDATAVALUEACK = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=2455,
-  serialized_end=2547,
+  serialized_start=2300,
+  serialized_end=2392,
 )
 
 
@@ -1257,8 +1198,8 @@ _ETHEREUMCLEARSIGNDEFINITION = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=2549,
-  serialized_end=2653,
+  serialized_start=2394,
+  serialized_end=2498,
 )
 
 
@@ -1302,8 +1243,8 @@ _ETHEREUMCLEARSIGNDEFINITIONACK = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=2655,
-  serialized_end=2749,
+  serialized_start=2500,
+  serialized_end=2594,
 )
 
 
@@ -1382,8 +1323,8 @@ _ETHEREUMCLEARSIGNDEFINITIONREQUEST = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=2752,
-  serialized_end=2995,
+  serialized_start=2597,
+  serialized_end=2840,
 )
 
 
@@ -1434,12 +1375,11 @@ _ETHEREUMCLEARSIGNDEFINITIONCHUNK = _descriptor.Descriptor(
   extension_ranges=[],
   oneofs=[
   ],
-  serialized_start=2997,
-  serialized_end=3106,
+  serialized_start=2842,
+  serialized_end=2951,
 )
 
 _ETHEREUMSIGNTX.fields_by_name['address_type'].enum_type = types__pb2._OUTPUTADDRESSTYPE
-_ETHEREUMSIGNNEARDEPOSIT.fields_by_name['payment'].message_type = _ETHEREUMSIGNTX
 _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMSTRUCTMEMBER.fields_by_name['type'].message_type = _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMFIELDTYPE
 _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMSTRUCTMEMBER.containing_type = _ETHEREUMTYPEDDATASTRUCTACK
 _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMFIELDTYPE.fields_by_name['data_type'].enum_type = _ETHEREUMTYPEDDATASTRUCTACK_ETHEREUMDATATYPE
@@ -1450,7 +1390,6 @@ _ETHEREUMCLEARSIGNDEFINITIONREQUEST.fields_by_name['kind'].enum_type = _ETHEREUM
 DESCRIPTOR.message_types_by_name['EthereumGetAddress'] = _ETHEREUMGETADDRESS
 DESCRIPTOR.message_types_by_name['EthereumAddress'] = _ETHEREUMADDRESS
 DESCRIPTOR.message_types_by_name['EthereumSignTx'] = _ETHEREUMSIGNTX
-DESCRIPTOR.message_types_by_name['EthereumSignNearDeposit'] = _ETHEREUMSIGNNEARDEPOSIT
 DESCRIPTOR.message_types_by_name['EthereumTxRequest'] = _ETHEREUMTXREQUEST
 DESCRIPTOR.message_types_by_name['EthereumTxAck'] = _ETHEREUMTXACK
 DESCRIPTOR.message_types_by_name['EthereumTxMetadata'] = _ETHEREUMTXMETADATA
@@ -1494,13 +1433,6 @@ EthereumSignTx = _reflection.GeneratedProtocolMessageType('EthereumSignTx', (_me
   # @@protoc_insertion_point(class_scope:EthereumSignTx)
   ))
 _sym_db.RegisterMessage(EthereumSignTx)
-
-EthereumSignNearDeposit = _reflection.GeneratedProtocolMessageType('EthereumSignNearDeposit', (_message.Message,), dict(
-  DESCRIPTOR = _ETHEREUMSIGNNEARDEPOSIT,
-  __module__ = 'messages_ethereum_pb2'
-  # @@protoc_insertion_point(class_scope:EthereumSignNearDeposit)
-  ))
-_sym_db.RegisterMessage(EthereumSignNearDeposit)
 
 EthereumTxRequest = _reflection.GeneratedProtocolMessageType('EthereumTxRequest', (_message.Message,), dict(
   DESCRIPTOR = _ETHEREUMTXREQUEST,
@@ -1661,8 +1593,6 @@ _sym_db.RegisterMessage(EthereumClearSignDefinitionChunk)
 
 DESCRIPTOR.has_options = True
 DESCRIPTOR._options = _descriptor._ParseOptions(descriptor_pb2.FileOptions(), _b('\n\032com.keepkey.deviceprotocolB\026KeepKeyMessageEthereum'))
-_ETHEREUMSIGNNEARDEPOSIT.fields_by_name['address_n'].has_options = True
-_ETHEREUMSIGNNEARDEPOSIT.fields_by_name['address_n']._options = _descriptor._ParseOptions(descriptor_pb2.FieldOptions(), _b('\020\001'))
 _ETHEREUMCLEARSIGNDEFINITIONREQUEST.fields_by_name['chain_id'].has_options = True
 _ETHEREUMCLEARSIGNDEFINITIONREQUEST.fields_by_name['chain_id']._options = _descriptor._ParseOptions(descriptor_pb2.FieldOptions(), _b('0\001'))
 # @@protoc_insertion_point(module_scope)
