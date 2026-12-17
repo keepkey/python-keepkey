@@ -878,6 +878,35 @@ def test_717_settlement_roles_are_a_typed_data_opt_in():
     _firmware_validate(bytes(four), "formatter kind 1 flags are not executed", capabilities)
 
 
+def test_717_settlement_roles_read_every_element():
+    # The device refuses a settlement role whose value path reads one element
+    # picked from an array: Seaport's offer.[0] alone would leave every other
+    # item given off the settlement screen. The mirror says why.
+    _requires_firmware("7.17.0")
+    import test_msg_ethereum_erc7730_settlement as settlement
+    doc = settlement.MAINNET[0]
+    descriptor = settlement.seaport_descriptor()
+    program = compile_eip712(descriptor, doc, capabilities=EXTENDED_CAPABILITIES)
+    _firmware_validate(program, capabilities=EXTENDED_CAPABILITIES)
+    for field in descriptor["display"]["formats"][settlement.ORDER_FORMAT][
+            "fields"]:
+        if field["path"] == "offer.[]":
+            field["path"] = "offer.[0]"
+    picked = _unchecked(compile_eip712, descriptor, doc,
+                        capabilities=EXTENDED_CAPABILITIES)
+    _firmware_validate(picked,
+                       "a settlement role reads every element of an array",
+                       EXTENDED_CAPABILITIES)
+    # Control: the same pick without roles is an ordinary field.
+    plain = settlement.seaport_descriptor(roles=False)
+    for field in plain["display"]["formats"][settlement.ORDER_FORMAT]["fields"]:
+        if field["path"] == "offer.[]":
+            field["path"] = "offer.[0]"
+    _firmware_validate(compile_eip712(plain, doc,
+                                      capabilities=EXTENDED_CAPABILITIES),
+                       capabilities=EXTENDED_CAPABILITIES)
+
+
 def test_mirror_applies_the_devices_abi_and_text_limits():
     # Each shape the device refuses at preload is refused by the mirror too,
     # and a neighbour inside the limit is accepted by both.

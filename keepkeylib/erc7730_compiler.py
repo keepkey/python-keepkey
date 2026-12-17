@@ -1468,6 +1468,11 @@ def device_refusal(program, capabilities=DEVICE_CAPABILITIES):
             if (role == 1 and source == 1 and index < len(path_classes) and
                     isinstance(path_classes[index], tuple)):
                 value_literal = True
+            # A settlement role reads every element of an array, never one
+            # picked.
+            if (role == 1 and settle and index < len(path_arrays) and
+                    path_arrays[index] is None):
+                return "a settlement role reads every element of an array"
             if source == 1:
                 argument_array = path_arrays[index]
                 if argument_array is not None:
