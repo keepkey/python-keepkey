@@ -387,6 +387,8 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
     def test_near_swap_has_no_capability_or_handler(self):
         self.assertNotIn(proto.Features.CAPABILITY_NEAR_SWAP_ORDER,
                          self.client.features.capabilities)
+        self.assertNotIn(proto.Features.CAPABILITY_NEAR_SWAP_MATCHED,
+                         self.client.features.capabilities)
         msg = proto.NearSwapOrder(
             version=1, manager_signature=bytes(64),
             quote_projection=b'{}')

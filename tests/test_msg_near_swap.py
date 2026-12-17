@@ -37,6 +37,22 @@ def account(path, asset):
             501: 'Solana', 607: 'TON'}[path[1] & 0x7fffffff] + ' Account #0'
 
 
+def deposit_pages(name):
+    """The verified deposit page(s): order review shows them first, and a
+    payment of exactly that amount there shows them instead of its own page."""
+    q, source = ORDERS[name]['terms'], name.split('-')[0]
+    amount = q['amountInFormatted']
+    if '.' in amount:
+        amount = amount.rstrip('0').rstrip('.')
+    symbol = (q['originAsset'] if source in ('usdcbase', 'usdcop') else
+              SYMBOLS.get(source, source.upper()))
+    body = '~ Verified deposit\nSend %s %s' % (amount, symbol)
+    address = q['depositAddress']
+    texts = ([body, address] if source in ('usdcbase', 'usdcop')
+             else [body + '\n' + address])
+    return [('NEAR 1CLICK', text) for text in texts]
+
+
 def utxo(client, coin, path, address, amount):
     # Synthetic previous output paying this wallet. No explorer or live funds.
     value = amount + 10000
@@ -67,6 +83,7 @@ class TestNearSwap(common.KeepKeyTest):
         self.requires_fullFeature()
         self.requires_firmware('7.17.0')
         self.requires_release_capability('near-swap-order')
+        self.requires_release_capability('near-swap-matched')
         self.setup_mnemonic_allallall()
 
     def capture(self, action):
@@ -125,10 +142,19 @@ class TestNearSwap(common.KeepKeyTest):
                     texts = ([body.rstrip('\n'), q['recipient']] if dest == 'usdcbase'
                              else [body + q['recipient']])
                     expected = [(title, text) for text in texts] + [('NEAR SWAP REFUND', refund)]
-                self.assertEqual(self.load(order), expected)
+                self.assertEqual(self.load(order), deposit_pages(name) + expected)
         external = dict(ORDERS['eth-ua'], refund=[])
         self.assertEqual(self.load(external)[-1], ('REFUND NOT THIS KEEPKEY',
                                                   external['terms']['refundTo']))
+
+    def signer(self, name, delta=0):
+        order = ORDERS[name]
+        q, path, source = order['terms'], order['refund'], name.split('-')[0]
+        amount = int(q['amount']) + delta
+        if source in COINS:
+            return utxo(self.client, COINS[source], path, q['depositAddress'], amount)
+        msg = payment(source, path, dict(q, amount=str(amount)))
+        return lambda: self.client.call(msg)
 
     def test_deposits(self):
         # Sign once per source asset, including tokens absent from the device table.
@@ -138,31 +164,45 @@ class TestNearSwap(common.KeepKeyTest):
         for source, name in sources.items():
             with self.subTest(pair=name):
                 order = ORDERS[name]
-                q, path = order['terms'], order['refund']
-                address = q['depositAddress']
-                if source in COINS:
-                    sign = utxo(self.client, COINS[source], path, address, int(q['amount']))
-                else:
-                    msg = payment(source, path, q)
-                    sign = lambda: self.client.call(msg)
+                sign = self.signer(name)
                 baseline, result = self.capture(sign)
                 self.assertTrue(baseline)
                 self.load(order)
                 pages, signed = self.capture(sign)
                 self.assertEqual(signed, result)
-                amount = q['amountInFormatted']
-                if '.' in amount:
-                    amount = amount.rstrip('0').rstrip('.')
-                symbol = (q['originAsset'] if source in ('usdcbase', 'usdcop') else
-                          SYMBOLS.get(source, source.upper()))
-                body = '~ Verified deposit\nSend %s %s' % (amount, symbol)
-                expected = ([body, address] if source in ('usdcbase', 'usdcop')
-                            else [body + '\n' + address])
-                start = pages.index(('NEAR 1CLICK', expected[0]))
+                expected = deposit_pages(name)
+                start = pages.index(expected[0])
                 end = start + len(expected)
-                self.assertEqual(pages[start:end], [('NEAR 1CLICK', text) for text in expected])
-                self.assertEqual(pages[:start] + pages[end:], baseline)
+                self.assertEqual(pages[start:end], expected)
+                # The deposit page replaced the signer's own output page.
+                rest = pages[:start] + pages[end:]
+                replaced = [i for i in range(len(baseline))
+                            if baseline[:i] + baseline[i + 1:] == rest]
+                self.assertTrue(replaced, (rest, baseline))
+                self.assertIn('Send ', ''.join(baseline[replaced[0]]))
                 self.assertEqual(self.capture(sign)[0], baseline)
+
+    def test_different_amount(self):
+        # One unit more or less to the deposit is refused before any
+        # signature, and the order is gone afterwards.
+        for name in ('btc-eth', 'zec-eth', 'eth-zec', 'pol-eth', 'usdceth-zec',
+                     'usdcbase-btc', 'sol-zec', 'usdcsol-eth', 'trx-eth',
+                     'usdttrx-eth', 'xrp-eth', 'ton-eth'):
+            for delta in (1, -1):
+                with self.subTest(pair=name, delta=delta):
+                    sign = self.signer(name, delta)
+                    self.load(ORDERS[name])
+                    failure = []
+
+                    def refused():
+                        with self.assertRaises(CallException) as e:
+                            sign()
+                        failure.append(e.exception.args[0])
+                    pages, _ = self.capture(refused)
+                    self.assertEqual(failure, [t.Failure_ActionCancelled])
+                    self.assertNotIn('NEAR 1CLICK', [title for title, _ in pages])
+                    pages, _ = self.capture(sign)
+                    self.assertNotIn('NEAR 1CLICK', [title for title, _ in pages])
 
     def test_wrong_recipient(self):
         for name in ('eth-zec', 'usdceth-zec', 'sol-zec', 'usdcsol-eth',
