@@ -51,6 +51,18 @@
     },
     {
       "algorithm": "sha256d",
+      "canonical_hex": "0200000001b328f17829ac4d100e2326b5a3511dd9f651f2c87448b806f157f97c2cb1f0270100000000ffffffff02204e000000000000160014b586ae30647c6ab84aa1a285d5051557115099143c6c010000000000160014bde720f37b7ed4a5cbbd3991d0bad9e1b326fa8f00000000",
+      "canonical_sha256": "4702134112c9323cfec91ff153c3c05f9ae4d226a1fe7019680479ccef28cbf1",
+      "network": "insight_bitcoin",
+      "required_by": [
+        "test_msg_signtx_p2tr.py"
+      ],
+      "response": "insight_bitcoin_tx_52853ed0aa815a55f25a08b56146cfbdb8f7e9295a12fa386dff55fd0d6fa8de.json",
+      "response_sha256": "40cd46e25ef7318e88f20f932c00ff199ae9c9c1a8e4decddd4a52a57dbc0a6d",
+      "txid": "52853ed0aa815a55f25a08b56146cfbdb8f7e9295a12fa386dff55fd0d6fa8de"
+    },
+    {
+      "algorithm": "sha256d",
       "canonical_hex": "0100000001cb1cc5f2dfe0dacbc1c14ef8b9ef8df603bb9329e5d02c3b7740e4726f07cb861e0000008c493046022100e6a32e0a6211c6ce2dbd4e04a2398330757d421988d4db864b3bb634ba1c252b02210082abc8a64a00c0858f211b0a8f155d8dfecbac5af5451c63c32a72ed9942902b0141042b8d0a66cb3c71792b8b9d27ba9a2639261465d75f7aec799250da8174b8e75481b247d5152c578c558530d60dd9ecd6924bab4c1267f8fe4c10401eb67b0d37ffffffff02d2454306000000001976a914486088128a2137cd53b81f3efe4c3d612b7a777f88ac801a0600000000001976a91424a56db43cf6f2b02e838ea493f95d8d6047423188ac00000000",
       "canonical_sha256": "cc7a450bbab4becf9e816bbb1e5b9550e158499d634029effd97f223d5c47067",
       "network": "insight_bitcoin",
@@ -86,6 +98,18 @@
       "response": "insight_bitcoin_tx_6189e3febb5a21cee8b725aa1ef04ffce7e609448446d3a8d6f483c634ef5315.json",
       "response_sha256": "00ea9268f1761727ebac924a703bb0fbdf2df9bdbc1816e6351eae57a7441170",
       "txid": "6189e3febb5a21cee8b725aa1ef04ffce7e609448446d3a8d6f483c634ef5315"
+    },
+    {
+      "algorithm": "sha256d",
+      "canonical_hex": "01000000018d1a2d759e17f1f7f17c0301d7419ea9da46d19988014135bd2924e10df987280100000000ffffffff03d007000000000000160014b586ae30647c6ab84aa1a285d5051557115099149cf7000000000000160014b8a5fcdb8059c1754dd4a26837b6aa44d268118500000000000000000a6a0873757020666f6f6c00000000",
+      "canonical_sha256": "af084a2df79e0adc7429cf4bf92bc86b41329e3dd8b8f3d67851d553921e2412",
+      "network": "insight_bitcoin",
+      "required_by": [
+        "test_msg_signtx_p2tr.py"
+      ],
+      "response": "insight_bitcoin_tx_8f5675627210e74ad26e27badba48c81490d3f271efa1eda72ff171065c6bd4a.json",
+      "response_sha256": "6f4a1b5c98fd8081bfaa5f5b6a0e739d2c3001ac1a4d742baa32b874eb13e44d",
+      "txid": "8f5675627210e74ad26e27badba48c81490d3f271efa1eda72ff171065c6bd4a"
     },
     {
       "algorithm": "sha256d",
@@ -133,6 +157,7 @@
       "required_by": [
         "test_msg_bitcoin_only_variant.py",
         "test_msg_mayachain_signtx.py",
+        "test_msg_native_certified_contacts.py",
         "test_msg_signing_boundaries.py",
         "test_msg_signtx.py",
         "test_msg_signtx_raw.py",
@@ -221,6 +246,66 @@
     },
     {
       "algorithm": "sha256d",
+      "canonical_hex": "01000000013a14418ce8bcac00a0cb56bf8a652110f4897cfcd736e1ab5e943b84f0ab2c80000000006a4730440220548e087d0426b20b8a571b03b9e05829f7558b80c53c12143e342f56ab29e51d02205b68cb7fb223981d4c999725ac1485a982c4259c4f50b8280f137878c232998a012102794a25b254a268e59a5869da57fbae2fadc6727cb3309321dab409b12b2fa17cffffffff0215cd5b070000000017a91458b53ea7f832e8f096e896b8713a8c6df0e892ca87ccc69633000000001976a914b84bacdcd8f4cc59274a5bfb73f804ca10f7fd1488ac00000000",
+      "canonical_sha256": "9cc01dce20ebf78137cde74f4e771073d8433e5b6641ae84c27bdc2b0cc39911",
+      "network": "insight_testnet",
+      "required_by": [
+        "test_msg_signtx_segwit.py"
+      ],
+      "response": "insight_testnet_tx_20912f98ea3ed849042efed0fdac8cb4fc301961c5988cba56902d8ffb61c337.json",
+      "response_sha256": "05afb11754f361fd9da2722aa7a464cd2ea9f2ea2b6d65491b0dcc5425d8fc2b",
+      "txid": "20912f98ea3ed849042efed0fdac8cb4fc301961c5988cba56902d8ffb61c337"
+    },
+    {
+      "algorithm": "sha256d",
+      "canonical_hex": "0200000001505d31b827cc1ca2da0bc22f2c54c29ac8ccf117c21b04bcf47ef4688f6b71ec0000000017160014cbb1f357954f73fe8f085b12282945c011769ceefeffffff02faf2fa000000000017a914a59c422f067d614e43d6050c57792335cbe1f4dc87102700000000000017a9147a311abc54d9d055d11ed27fa34f200f1490a2ea876d711900",
+      "canonical_sha256": "5a24dbd7e409676ffee6356c53e4698d8222156ef5949f9dfd306176e531ca3a",
+      "network": "insight_testnet",
+      "required_by": [
+        "test_vuln20007.py"
+      ],
+      "response": "insight_testnet_tx_3a3322e60f2f4c55394fe05dddacafd6e55ff6d40859fd98d64adefc8c169ac8.json",
+      "response_sha256": "9d13669ef894b87fc76723c64e4a69ed8cb4cbbdc9030b485df6f1a96c29841b",
+      "txid": "3a3322e60f2f4c55394fe05dddacafd6e55ff6d40859fd98d64adefc8c169ac8"
+    },
+    {
+      "algorithm": "sha256d",
+      "canonical_hex": "02000000016bb504f52d634e67966da4c0c3f930634a3bda329881b58aa16e855941b2b5e40000000000feffffff021027000000000000160014fb7e49f4017dc951615dea221b66626189aa43b9035f0100000000001600141d03a4d2167961b853d6cadfeab08e4937c5dfe85a241700",
+      "canonical_sha256": "bf4f04f5c3fe0fea7b0de62961c899fd9e96891e8e73b20d9b69de74ccb1ebb3",
+      "network": "insight_testnet",
+      "required_by": [
+        "test_msg_signtx_segwit_amount_swap.py"
+      ],
+      "response": "insight_testnet_tx_65b768dacccfb209eebd95a1fb80a04f1dd6a3abc6d7b41d5e9d9f91605b37d9.json",
+      "response_sha256": "b13898944ff66169ccde6732fad05d9e61ebbfdc749ef605976092be909c1bd8",
+      "txid": "65b768dacccfb209eebd95a1fb80a04f1dd6a3abc6d7b41d5e9d9f91605b37d9"
+    },
+    {
+      "algorithm": "sha256d",
+      "canonical_hex": "01000000018a44999c07bba32df1cacdc50987944e68e3205b4429438fdde35c76024614090000000000ffffffff02404b4c000000000017a9147a55d61848e77ca266e79a39bfc85c580a6426c987a8386f0000000000160014d16b8c0680c61fc6ed2e407455715055e41052f500000000",
+      "canonical_sha256": "dd5c2e90bc48c7f589ea113e4f91e3d3c5bf25ab347366d06c8653c137cd83d7",
+      "network": "insight_testnet",
+      "required_by": [
+        "test_msg_signtx_segwit.py"
+      ],
+      "response": "insight_testnet_tx_65b811d3eca0fe6915d9f2d77c86c5a7f19bf66b1b1253c2c51cb4ae5f0c017b.json",
+      "response_sha256": "6a62a99bd2e3b6b4b199673e94dea393c5d392ca08f9de1b8696fa1d910e5111",
+      "txid": "65b811d3eca0fe6915d9f2d77c86c5a7f19bf66b1b1253c2c51cb4ae5f0c017b"
+    },
+    {
+      "algorithm": "sha256d",
+      "canonical_hex": "02000000019deda2d9dfa337963bc0557e316d30009767e95045be3e3c716ecf4c1f7473790000000000fdffffff02f36c363b00000000160014a41b1c6f4b9136feece0ed94b72fe7162e8621e35fbf020000000000160014b31dc2a236505a6cb9201fa0411ca38a254a7bf1abb34600",
+      "canonical_sha256": "e88a1dc0931a7c7894208e6c0e99baf84c159fb3fcf7389fddc594c8badb6916",
+      "network": "insight_testnet",
+      "required_by": [
+        "test_msg_signtx_segwit_amount_swap.py"
+      ],
+      "response": "insight_testnet_tx_6dc105e0d5336117363d1e748b1d3b1b13c7ea695a387c1aea97efb0dc20c121.json",
+      "response_sha256": "41f008fad6e2be2ccd6cb05d544e288be04be27596dc1b50627b4330d15db1ab",
+      "txid": "6dc105e0d5336117363d1e748b1d3b1b13c7ea695a387c1aea97efb0dc20c121"
+    },
+    {
+      "algorithm": "sha256d",
       "canonical_hex": "010000000270c5b92cf2afe2827246ce5d13bbd59fb27af7f17852e4f3f4513d15796e33ee010000006b483045022066c418874dbe5628296700382d727ce1734928796068c26271472df09dccf1a20221009dec59d19f9d73db381fcd35c0fff757ad73e54ef59157b0d7c57e6739a092f00121033fef08c603943dc7d25f4ce65771762143b1cd8678343d660a1a76b9d1d3ced7ffffffff9f8ffb302a493fc8e8dfa16912d2d29134928c57a6d50dc1ccfa442bafd8e42f010000006a47304402206fbb8e14be706b8557a2280d2a2a75c0a65c4f7936d90d510f0971c93f41f74402201b79c8c4e4ac4c944913611633c230193558296e70a36269b7fc3a80efa27d120121030cb5be79bdc36a4ff4443dbac43068cc43d638ea06ff2fa1b8dab389e39aefc7ffffffff02ed461218000000001976a914f5a05c2664b40d3116b1c5086c9ba38ed15b742e88ac00ca9a3b000000001976a91424a56db43cf6f2b02e838ea493f95d8d6047423188ac00000000",
       "canonical_sha256": "fda37aaf2d43fdce3ef605d8abf2148c3d685126e889e28ba75fa623ffe7561d",
       "network": "insight_testnet",
@@ -243,6 +328,18 @@
       "response": "insight_testnet_tx_b0946dc27ba308a749b11afecc2018980af18f79e89ad6b080b58220d856f739.json",
       "response_sha256": "2d73835ea84cd2b8f2a39b63f0a71edd9aa0d32db25bb8611fe5d21d9ff34129",
       "txid": "b0946dc27ba308a749b11afecc2018980af18f79e89ad6b080b58220d856f739"
+    },
+    {
+      "algorithm": "sha256d",
+      "canonical_hex": "0200000001249a3405d1b1b2034fdf0a93f9b7b72c76b7a88732bf6ff0ecf9523f142d1104010000001716001492d1e33e1824fdbf2f8887dedc3fe7e50b9686f2feffffff025cd629010000000017a9144445a48ca1f7a9c114111374b0c696c8e1416b0887102700000000000017a91430bc73f45e4583195c76627fa8f6f6c4239aa653876d711900",
+      "canonical_sha256": "fd736eebd8333de1e282945a7cf436555bee56354d6b89a757b14edefeb52be9",
+      "network": "insight_testnet",
+      "required_by": [
+        "test_vuln20007.py"
+      ],
+      "response": "insight_testnet_tx_b6973acd5876ba8b050ae2d4c7d8b5c710ee4879af938be3c2c61a262f1730e0.json",
+      "response_sha256": "6764f2ac3739415560276029623ee2995c63dd69f47d8d2632c509203ed80af6",
+      "txid": "b6973acd5876ba8b050ae2d4c7d8b5c710ee4879af938be3c2c61a262f1730e0"
     },
     {
       "algorithm": "sha256d",

@@ -50,6 +50,8 @@ from . import messages_tron_pb2 as tron_proto
 from . import messages_ton_pb2 as ton_proto
 from . import messages_zcash_pb2 as zcash_proto
 from . import messages_hive_pb2 as hive_proto
+from . import messages_monero_pb2 as monero_proto
+from .transport_udp import UDPTransport
 from . import types_pb2 as types
 from . import eos
 from . import nano
@@ -965,6 +967,26 @@ class ProtocolMixin(object):
         else:
             return response.signature_v, response.signature_r, response.signature_s
 
+    @session
+    def near_swap_order(self, quote_projection, manager_signature,
+                        payout_address_n=(), payout_script_type=None,
+                        refund_address_n=(), refund_script_type=None):
+        """Review one signed order. Omit a path for an external address."""
+        if proto.Features.CAPABILITY_NEAR_SWAP_ORDER not in self.features.capabilities:
+            raise RuntimeError("Firmware does not support 1Click orders")
+        if (not isinstance(quote_projection, bytes) or
+                not 1 <= len(quote_projection) <= 1536 or
+                not isinstance(manager_signature, bytes) or len(manager_signature) != 64 or
+                len(payout_address_n) > 8 or len(refund_address_n) > 8):
+            raise ValueError("Invalid 1Click proof or path")
+        response = self.call(proto.NearSwapOrder(
+            version=1, quote_projection=quote_projection, manager_signature=manager_signature,
+            payout_address_n=self._convert_prime(payout_address_n), payout_script_type=payout_script_type,
+            refund_address_n=self._convert_prime(refund_address_n), refund_script_type=refund_script_type))
+        if not isinstance(response, proto.Success):
+            raise RuntimeError("Unexpected 1Click response")
+        return response
+
     @expect(eos_proto.EosPublicKey)
     def eos_get_public_key(self, address_n, show_display=True, legacy=True):
         msg = eos_proto.EosGetPublicKey(
@@ -1536,6 +1558,12 @@ class ProtocolMixin(object):
         self.init_device()  # Re-read features
         return ret
 
+    @field('message')
+    @expect(proto.Success)
+    def set_pin_failure_limit(self, attempts):
+        """Erase the wallet after `attempts` consecutive wrong PINs (0 = off)."""
+        return self.call(proto.SetPinFailureLimit(attempts=attempts))
+
     @expect(proto.MessageSignature)
     def sign_message(self, coin_name, n, message, script_type=types.SPENDADDRESS):
         n = self._convert_prime(n)
@@ -1662,12 +1690,23 @@ class ProtocolMixin(object):
             if not res.details.tx_hash:
                 current_tx = txes[None]
             else:
-                current_tx = txes[bytes(res.details.tx_hash)]
+                tx_hash = bytes(res.details.tx_hash)
+                if tx_hash not in txes:
+                    # Not prefetched: a SegWit or forced-BIP143 input. Firmware
+                    # 7.17 streams these with two or more inputs to prove each
+                    # amount; older firmware never asks.
+                    if not self.tx_api:
+                        raise Exception('TX_API not defined')
+                    txes[tx_hash] = self.tx_api.get_tx(
+                        binascii.hexlify(tx_hash).decode('utf-8'))
+                current_tx = txes[tx_hash]
 
             if res.request_type == types.TXMETA:
                 msg = types.TransactionType()
                 msg.version = current_tx.version
                 msg.lock_time = current_tx.lock_time
+                if current_tx.HasField('expiry'):
+                    msg.expiry = current_tx.expiry
                 msg.inputs_cnt = len(current_tx.inputs)
                 if res.details.tx_hash:
                     msg.outputs_cnt = len(current_tx.bin_outputs)
@@ -1905,10 +1944,11 @@ class ProtocolMixin(object):
                        token_recipient_owner=None):
         """Sign a Solana transaction with optional display metadata.
 
-        ``token_recipient_owner`` contains candidate 32-byte SPL token-account
-        owners (for example an x402 ``payTo`` address). Firmware only displays
-        a candidate after deriving its associated token account and matching
-        the destination present in the signed TransferChecked instruction.
+        ``token_recipient_owner`` contains candidate 32-byte wallet addresses
+        (for example an x402 ``payTo`` address). In a verified TransferChecked
+        review, firmware displays a wallet when its derived token account
+        matches the signed destination. The send prompt includes that
+        destination.
         """
         return self.call(solana_proto.SolanaSignTx(
             address_n=address_n,
@@ -2364,6 +2404,97 @@ class ProtocolMixin(object):
             new_posting_key=new_posting_key,
             new_memo_key=new_memo_key,
         ))
+
+    # ── Monero ──────────────────────────────────────────────────
+    # address_n is m/44'/128'/account'; account and minor are subaddress
+    # indices. network is a MoneroNetworkType value. Fields left as None are
+    # not sent, so the firmware's defaults apply.
+
+    def _require_monero_signing(self):
+        if proto.Features.CAPABILITY_MONERO_SIGNING not in self.features.capabilities:
+            raise CallException(types.Failure_UnexpectedMessage,
+                                "Firmware does not advertise Monero signing")
+
+    @field('address')
+    @expect(monero_proto.MoneroAddress)
+    def monero_get_address(self, address_n, network=None, account=None,
+                           minor=None, show_display=False, payment_id=None):
+        self._require_monero_signing()
+        msg = monero_proto.MoneroGetAddress(address_n=address_n,
+                                            show_display=show_display)
+        if network is not None:
+            msg.network_type = network
+        if account is not None:
+            msg.account = account
+        if minor is not None:
+            msg.minor = minor
+        if payment_id is not None:
+            msg.payment_id = payment_id
+        return self.call(msg)
+
+    @expect(monero_proto.MoneroWatchKey)
+    def monero_get_watch_key(self, address_n, network=None, account=None):
+        self._require_monero_signing()
+        msg = monero_proto.MoneroGetWatchKey(address_n=address_n)
+        if network is not None:
+            msg.network_type = network
+        if account is not None:
+            msg.account = account
+        return self.call(msg)
+
+    # Key-image sync and transaction signing are multi-step flows; these
+    # send one step each and return the device's reply unchecked, so a test
+    # drives the order (and its violations) itself.
+
+    def monero_key_image_export_init(self, **kwargs):
+        self._require_monero_signing()
+        return self.call(monero_proto.MoneroKeyImageExportInitRequest(**kwargs))
+
+    def monero_key_image_sync_step(self, tdis):
+        return self.call(monero_proto.MoneroKeyImageSyncStepRequest(tdis=tdis))
+
+    def monero_key_image_sync_final(self):
+        return self.call(monero_proto.MoneroKeyImageSyncFinalRequest())
+
+    def monero_tx_init(self, address_n, tsx_data, network=None):
+        self._require_monero_signing()
+        msg = monero_proto.MoneroTxInitRequest(address_n=address_n,
+                                               tsx_data=tsx_data)
+        if network is not None:
+            msg.network_type = network
+        return self.call(msg)
+
+    def monero_tx_set_input(self, src):
+        return self.call(monero_proto.MoneroTxSetInputRequest(src=src))
+
+    def monero_tx_input_vini(self, vini, vini_hmac, orig_idx):
+        return self.call(monero_proto.MoneroTxInputViniRequest(
+            vini=vini, vini_hmac=vini_hmac, orig_idx=orig_idx))
+
+    def monero_tx_all_inputs_set(self):
+        return self.call(monero_proto.MoneroTxAllInputsSetRequest())
+
+    def monero_tx_set_output(self, dst, dst_hmac):
+        request = monero_proto.MoneroTxSetOutputRequest(dst=dst, dst_hmac=dst_hmac)
+        # The final output generates a Bulletproof+ on the device. The
+        # one-step API receives no output index, so allow for it on either.
+        if isinstance(self.transport, UDPTransport):
+            # Leave margin above the protocol minimum of 120 seconds.
+            with self.transport.minimum_read_timeout(180):
+                return self.call(request)
+        return self.call(request)
+
+    def monero_tx_all_out_set(self):
+        return self.call(monero_proto.MoneroTxAllOutSetRequest())
+
+    def monero_tx_sign_input(self, src, vini, vini_hmac, pseudo_out,
+                             pseudo_out_hmac, orig_idx):
+        return self.call(monero_proto.MoneroTxSignInputRequest(
+            src=src, vini=vini, vini_hmac=vini_hmac, pseudo_out=pseudo_out,
+            pseudo_out_hmac=pseudo_out_hmac, orig_idx=orig_idx))
+
+    def monero_tx_final(self):
+        return self.call(monero_proto.MoneroTxFinalRequest())
 
 class KeepKeyClient(ProtocolMixin, TextUIMixin, BaseClient):
     pass

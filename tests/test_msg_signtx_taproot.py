@@ -355,9 +355,13 @@ class TestMsgSigntxTaproot(KeepKeyTest):
             script_type=proto_types.PAYTOADDRESS,
         )
 
-        with self.assertRaisesRegex(
-                CallException,
-                "Input amount or script does not match prevout"):
+        # 7.17 checks every input's amount on its own first; older firmware
+        # checks the Taproot-committed amount and script together.
+        if self.firmware_at_least("7.17.0"):
+            refusal = "Input amount does not match prevout"
+        else:
+            refusal = "Input amount or script does not match prevout"
+        with self.assertRaisesRegex(CallException, refusal):
             self.client.sign_tx(
                 "Bitcoin", [taproot, tampered_legacy], [recipient])
 

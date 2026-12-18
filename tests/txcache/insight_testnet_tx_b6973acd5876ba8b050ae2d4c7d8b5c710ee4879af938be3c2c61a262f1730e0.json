@@ -1,0 +1,31 @@
+{
+ "locktime": 1667437,
+ "txid": "b6973acd5876ba8b050ae2d4c7d8b5c710ee4879af938be3c2c61a262f1730e0",
+ "version": 2,
+ "vin": [
+  {
+   "scriptSig": {
+    "hex": "16001492d1e33e1824fdbf2f8887dedc3fe7e50b9686f2"
+   },
+   "sequence": 4294967294,
+   "txid": "04112d143f52f9ecf06fbf3287a8b7762cb7b7f9930adf4f03b2b1d105349a24",
+   "vout": 1
+  }
+ ],
+ "vout": [
+  {
+   "n": 0,
+   "scriptPubKey": {
+    "hex": "a9144445a48ca1f7a9c114111374b0c696c8e1416b0887"
+   },
+   "value": "0.19519068"
+  },
+  {
+   "n": 1,
+   "scriptPubKey": {
+    "hex": "a91430bc73f45e4583195c76627fa8f6f6c4239aa65387"
+   },
+   "value": "0.00010000"
+  }
+ ]
+}

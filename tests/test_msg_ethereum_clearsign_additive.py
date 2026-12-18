@@ -394,10 +394,15 @@ class TestClearSignAdditiveInvariant(common.KeepKeyTest):
         observed, sig = self._record_supply()
         self._assert_recovers(sig)
         title = oled_text.TITLE_FONT
-        self.assertIsNotNone(oled_text.find_line(observed.frames[0][1],
-                                                 'UNVERIFIED', title))
-        self.assertIsNotNone(oled_text.find_line(observed.frames[1][1],
-                                                 'LIMITS', title))
+        # The sentence names the whole onBehalfOf address, so the heading may
+        # page; every heading page comes before the first Limits screen.
+        limits = [i for i, (_, layout) in enumerate(observed.frames)
+                  if oled_text.find_line(layout, 'LIMITS', title) is not None]
+        self.assertTrue(limits)
+        self.assertTrue(limits[0] >= 1)
+        for _, layout in observed.frames[:limits[0]]:
+            self.assertIsNotNone(oled_text.find_line(layout, 'UNVERIFIED',
+                                                     title))
         self._assert_baseline_survives(baseline, observed)
 
 

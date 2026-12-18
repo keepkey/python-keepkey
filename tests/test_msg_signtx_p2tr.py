@@ -31,18 +31,28 @@ from keepkeylib.client import CallException
 from keepkeylib import tx_api
 
 
-TXHASH_5c6661 = bytes.fromhex(
-    "5c66611fecd82c893305ea50ed3e94cd5404cb33a6cf4bf49d1330a95fd0a046"
+# Mainnet transactions funding bc1qkkr2uvry034tsj4p52za2pg42ug4pxg5qfxyfa,
+# m/84h/0h/0h/0/0 of the test mnemonic. With two inputs, firmware 7.17 streams
+# each one to prove its amount before approving the fee.
+TXHASH_52853e = bytes.fromhex(
+    "52853ed0aa815a55f25a08b56146cfbdb8f7e9295a12fa386dff55fd0d6fa8de"
 )
 
-TXHASH_9b5d2b = bytes.fromhex(
-    "9b5d2b22caa027cb8bcc0c2ab4963277b00c78e5a4b145391ec1d4cf2aa348f3"
+TXHASH_8f5675 = bytes.fromhex(
+    "8f5675627210e74ad26e27badba48c81490d3f271efa1eda72ff171065c6bd4a"
 )
 
 def request_input(n: int, tx_hash: bytes = None) -> proto.TxRequest:
   return proto.TxRequest(
     request_type=proto_types.TXINPUT,
     details=proto_types.TxRequestDetailsType(request_index=n, tx_hash=tx_hash),
+  )
+
+
+def request_meta(tx_hash: bytes) -> proto.TxRequest:
+  return proto.TxRequest(
+    request_type=proto_types.TXMETA,
+    details=proto_types.TxRequestDetailsType(tx_hash=tx_hash),
   )
 
 
@@ -64,31 +74,41 @@ class TestMsgSigntx(common.KeepKeyTest):
     
     inp1 = proto_types.TxInputType(
       address_n=parse_path("m/84h/0h/0h/0/0"),
-      amount=130642,
-      prev_hash=TXHASH_5c6661,
+      amount=20000,
+      prev_hash=TXHASH_52853e,
       prev_index=0,
-      script_type=proto_types.InputScriptType.SPENDP2SHWITNESS,
+      script_type=proto_types.InputScriptType.SPENDWITNESS,
     )
     inp2 = proto_types.TxInputType(
       address_n=parse_path("m/84h/0h/0h/0/0"),
-      amount=123214,
-      prev_hash=TXHASH_9b5d2b,
+      amount=2000,
+      prev_hash=TXHASH_8f5675,
       prev_index=0,
-      script_type=proto_types.InputScriptType.SPENDP2SHWITNESS,
+      script_type=proto_types.InputScriptType.SPENDWITNESS,
     )
 
     out1 = proto_types.TxOutputType(
       # 86'/1'/1'/0/0
       address="bc1plsk660nud549q0p5hnlc0ldvgvxxaamcek68r8zsgp9xmhjypp4s2d4xdc",
-      amount=251476,
+      amount=21000,
       script_type=proto_types.OutputScriptType.PAYTOTAPROOT,
     )
     
+    # Older firmware takes the SegWit amounts from the host unproven.
+    proves_amounts = self.firmware_at_least("7.17.0")
+
+    def amount_proof(tx_hash, outputs):
+      if not proves_amounts:
+        return []
+      return ([request_meta(tx_hash), request_input(0, tx_hash)] +
+              [request_output(i, tx_hash) for i in range(outputs)])
+
+    self.client.set_tx_api(tx_api.TxApiBitcoin)
     with self.client:
       self.client.set_expected_responses(
+        [request_input(0)] + amount_proof(TXHASH_52853e, 2) +
+        [request_input(1)] + amount_proof(TXHASH_8f5675, 3) +
         [
-          request_input(0),
-          request_input(1),
           request_output(0),
           proto.ButtonRequest(code=proto_types.ButtonRequest_ConfirmOutput),
           proto.ButtonRequest(code=proto_types.ButtonRequest_SignTx),
@@ -101,7 +121,7 @@ class TestMsgSigntx(common.KeepKeyTest):
         ]
       )
       (signatures, serialized_tx) = self.client.sign_tx('Bitcoin', [inp1, inp2, ], [out1, ])
-      self.assertEqual(binascii.hexlify(serialized_tx), "0100000000010246a0d05fa930139df44bcfa633cb0454cd943eed50ea0533892cd8ec1f61665c0000000017160014b586ae30647c6ab84aa1a285d505155711509914fffffffff348a32acfd4c11e3945b1a4e5780cb0773296b42a0ccc8bcb27a0ca222b5d9b0000000017160014b586ae30647c6ab84aa1a285d505155711509914ffffffff0154d6030000000000225120fc2dad3e7c6d2a503c34bcff87fdac430c6ef778cdb4719c50404a6dde44086b02483045022100e0a59a721fa26dcb9be43584b2b8db9764697f0c2bb6d2232b19d1224d4b171c022022fcd858c678934262c41ac15b65526073df01eb37c5a47d456b834b1ca3ef2d012103940149b62893ed8ca405da2c989fce46964ff77b7f2a2f554abfdf1cd746092102473044022051ae10a90d42d8ca7523e68fe5d04e6ee9c1c7ec78d9b847cba03c2dd2838b2902204512fb7d0caafcc7197260f970b9af671b20b1b5c9cd95590bbeea453d791393012103940149b62893ed8ca405da2c989fce46964ff77b7f2a2f554abfdf1cd746092100000000")
+      self.assertEqual(binascii.hexlify(serialized_tx), "01000000000102dea86f0dfd55ff6d38fa125a29e9f7b8bdcf4661b5085af2555a81aad03e85520000000000ffffffff4abdc6651017ff72da1efa1e273f0d49818ca4dbba276ed24ae710726275568f0000000000ffffffff010852000000000000225120fc2dad3e7c6d2a503c34bcff87fdac430c6ef778cdb4719c50404a6dde44086b024730440220736658409c5af505b903b241eb4d33c75479a1c9da0ecb7846fe6be56d610f2b0220453605d3a856bd38700458c395f568b5fd3c2266e1c789e739abeec7272e4d4b012103940149b62893ed8ca405da2c989fce46964ff77b7f2a2f554abfdf1cd746092102483045022100940bac3c5b13be32f2a837b2648ccb5cc75c0161e39b6aa7a94a4e8277ab1cac02204f72fccb7cea8e96a03c88c38821fe51e11e110dff6632e4bccd6677c4514ab1012103940149b62893ed8ca405da2c989fce46964ff77b7f2a2f554abfdf1cd746092100000000")
 
 
 if __name__ == '__main__':

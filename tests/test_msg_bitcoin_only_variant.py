@@ -384,6 +384,16 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
     # L5 -- stripped coin NAMES are refused
     # ------------------------------------------------------------------
 
+    def test_near_swap_has_no_capability_or_handler(self):
+        self.assertNotIn(proto.Features.CAPABILITY_NEAR_SWAP_ORDER,
+                         self.client.features.capabilities)
+        self.assertNotIn(proto.Features.CAPABILITY_NEAR_SWAP_MATCHED,
+                         self.client.features.capabilities)
+        msg = proto.NearSwapOrder(
+            version=1, manager_signature=bytes(64),
+            quote_projection=b'{}')
+        self._assert_unknown_message('NearSwapOrder', self._probe(msg))
+
     def test_altcoin_coin_names_are_refused(self):
         """A stripped coin is refused by name, on a handler that still exists.
 
@@ -626,8 +636,8 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
         it reproduces identically on the multi-chain build, because the code is
         shared. Sign a transaction whose LAST output is OP_RETURN, then sign
         the transaction the test above just proved is allowed -- and the device
-        answers "WARNING: DUPLICATE TRANSACTION! Already signed a tx with the
-        same outputs. To try again, unplug/replug KeepKey." and aborts.
+        answers with its duplicate payment warning ("Possible duplicate
+        payment", once "WARNING: Duplicate Transaction!") and aborts.
 
         Mechanism. signing.c calls txin_dgst_final() once per output, and
         compile_output() calls txin_dgst_save_and_reset() -- the only thing

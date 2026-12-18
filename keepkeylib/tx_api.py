@@ -147,7 +147,17 @@ class TxApiInsight(TxApi):
             o.script_pubkey = binascii.unhexlify(vout['scriptPubKey']['hex'])
 
         if self.zcash:
-            if t.version == 2:
+            if (t.version & 0x7fffffff) in (3, 4):
+                raw = binascii.unhexlify(self.fetch_json(self.url, 'rawtx', txhash)['rawtx'])
+                # TXEXTRADATA starts after locktime, including expiry and shielded data.
+                def size(n):
+                    return len(pack_varint(n))
+                offset = 8 + size(len(t.inputs)) + size(len(t.bin_outputs)) + 4
+                offset += sum(40 + size(len(i.script_sig)) + len(i.script_sig) for i in t.inputs)
+                offset += sum(8 + size(len(o.script_pubkey)) + len(o.script_pubkey) for o in t.bin_outputs)
+                t.expiry, = struct.unpack_from('<I', raw, offset)
+                t.extra_data = raw[offset:]
+            elif t.version == 2:
                 joinsplit_cnt = len(data['vjoinsplit'])
                 if joinsplit_cnt == 0:
                     t.extra_data =b'\x00'

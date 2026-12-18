@@ -21,6 +21,7 @@
 
 from __future__ import print_function
 
+import contextlib
 import unittest
 import config
 import time
@@ -81,25 +82,41 @@ def capability_names(features):
 _DEVICE_CAPABILITIES = []
 
 
-def device_capabilities():
-    """For host-side tests: the connected firmware's capabilities, read once,
-    or None when the firmware predates the list or no device is attached."""
+def _device_features():
+    """(capabilities, version) of the connected firmware, read once; either
+    is None when unknown."""
     if not _DEVICE_CAPABILITIES:
-        names = None
+        names = version = None
         try:
             client = KeepKeyClient(config.TRANSPORT(
                 *config.TRANSPORT_ARGS, **config.TRANSPORT_KWARGS))
             try:
                 client.init_device()
-                names = capability_names(client.features)
+                features = client.features
+                names = capability_names(features)
+                version = semver.VersionInfo.parse("%s.%s.%s" % (
+                    features.major_version, features.minor_version,
+                    features.patch_version))
             finally:
                 client.close()
         except EmulatorNotResponding:
             raise  # a crashed emulator is an error, not "no device"
         except Exception:
-            names = None  # no device: nothing to gate on
-        _DEVICE_CAPABILITIES.append(names)
+            names = version = None  # no device: nothing to gate on
+        _DEVICE_CAPABILITIES.append((names, version))
     return _DEVICE_CAPABILITIES[0]
+
+
+def device_capabilities():
+    """For host-side tests: the connected firmware's capabilities, read once,
+    or None when the firmware predates the list or no device is attached."""
+    return _device_features()[0]
+
+
+def device_firmware_version():
+    """For host-side tests: the connected firmware's version, or None when no
+    device is attached."""
+    return _device_features()[1]
 
 
 class KeepKeyTest(unittest.TestCase):
@@ -114,6 +131,9 @@ class KeepKeyTest(unittest.TestCase):
             self.client.set_debuglink(debug_transport)
         else:
             self.client = KeepKeyClient(transport)
+        # A cleanup, not tearDown: it also runs when setUp skips or fails,
+        # which otherwise leaks both UDP sockets (select() breaks past 1024).
+        self.addCleanup(lambda: self.client.close())
         self.client.set_tx_api(tx_api.TxApiBitcoin)
 
         # Per-test screenshot directory (unittest runner — conftest.py handles pytest)
@@ -181,9 +201,6 @@ class KeepKeyTest(unittest.TestCase):
         self.client.load_device_by_mnemonic(mnemonic=self.mnemonic12, pin=self.pin4, passphrase_protection=True, label='test', language='english')
         reset_screenshot_capture(self.client)
 
-    def tearDown(self):
-        self.client.close()
-
     def assert_shows_address(self, call, expected):
         """Run `call`, a show_display request, and assert one of the screens
         it confirms shows ALL of `expected` -- a known vector or the
@@ -248,6 +265,35 @@ class KeepKeyTest(unittest.TestCase):
         if version < semver.VersionInfo.parse(ver_required):
             self.skipTest("Firmware version " + ver_required + " or higher is required to run this test")
 
+    def advertised_coin_names(self):
+        table = self.client.call(messages_pb2.GetCoinTable())
+        self.assertGreater(table.chunk_size, 0)
+        names = set()
+        for start in range(0, table.num_coins, table.chunk_size):
+            end = min(start + table.chunk_size, table.num_coins)
+            chunk = self.client.call(messages_pb2.GetCoinTable(start=start, end=end))
+            names.update(coin.coin_name for coin in chunk.table)
+        return names
+
+    def requires_eos(self):
+        if "EOS" not in self.advertised_coin_names():
+            self.skipTest("Firmware does not advertise native EOS")
+
+    def advertises_groestlcoin(self):
+        """Read both networks from the full coin table during 7.17 staging."""
+        networks = {"Groestlcoin", "GRS Testnet"}
+        found = self.advertised_coin_names() & networks
+        if found == networks:
+            return True
+        self.assertFalse(found, "Groestlcoin mainnet and testnet must retire together")
+        return False
+
+    def requires_groestlcoin(self):
+        self.requires_fullFeature()
+        self.requires_firmware_below("7.17.0")
+        if self.firmware_at_least("7.16.0") and not self.advertises_groestlcoin():
+            self.skipTest("Groestlcoin retired on this staging build")
+
     def requires_firmware_below(self, ver_limit):
         """Skip on firmware at or above ver_limit: for behaviour a later
         release deliberately removes, so the test pins the release it is
@@ -286,6 +332,20 @@ class KeepKeyTest(unittest.TestCase):
         reported = self.firmware_capabilities()
         if reported is not None and capability in reported:
             self.skipTest("Firmware provides capability: " + capability)
+
+    @contextlib.contextmanager
+    def declining_unverified(self):
+        """Say no on the "NOT VERIFIED" warning and yes everywhere else.
+        Firmware without unverified-tx-confirm never shows it and refuses by
+        itself."""
+        debug = self.client.debug
+        press = debug.press_button
+        debug.press_button = lambda yes: press(
+            yes and not debug.read_confirm_text()[0].startswith("NOT VERIFIED"))
+        try:
+            yield
+        finally:
+            debug.press_button = press
 
     def requires_taproot(self):
         """Skip unless the firmware reports taproot support.
