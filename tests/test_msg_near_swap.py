@@ -53,6 +53,10 @@ def deposit_pages(name):
     return [('NEAR 1CLICK', text) for text in texts]
 
 
+REFUSED = ('This pays the swap deposit another coin or amount than the signed '
+           'order, or pays it twice. Nothing is signed.')
+
+
 def utxo(client, coin, path, address, amount):
     # Synthetic previous output paying this wallet. No explorer or live funds.
     value = amount + 10000
@@ -200,9 +204,36 @@ class TestNearSwap(common.KeepKeyTest):
                         failure.append(e.exception.args[0])
                     pages, _ = self.capture(refused)
                     self.assertEqual(failure, [t.Failure_ActionCancelled])
-                    self.assertNotIn('NEAR 1CLICK', [title for title, _ in pages])
+                    self.assertRefused(pages)
                     pages, _ = self.capture(sign)
                     self.assertNotIn('NEAR 1CLICK', [title for title, _ in pages])
+
+    def assertRefused(self, pages):
+        # No deposit page; the device's last page says why it refused.
+        self.assertNotIn('NEAR 1CLICK', [title for title, _ in pages])
+        self.assertEqual(pages[-1], ('NEAR 1CLICK REFUSED', REFUSED))
+
+    def test_different_asset(self):
+        # The order's amount in another asset of its chain, to its deposit, is
+        # refused before any signature: a token for a coin order and the coin
+        # for a token order.
+        usdc = ORDERS['usdceth-zec']['terms']['originAsset']
+        for name, source in (('eth-zec', 'usdceth'), ('usdceth-zec', 'eth'),
+                             ('sol-zec', 'usdcsol'), ('usdcsol-eth', 'sol'),
+                             ('trx-eth', 'usdttrx'), ('usdttrx-eth', 'trx')):
+            with self.subTest(pair=name, paid=source):
+                order = ORDERS[name]
+                msg = payment(source, order['refund'], dict(order['terms'], originAsset=usdc))
+                self.load(order)
+                failure = []
+
+                def refused():
+                    with self.assertRaises(CallException) as e:
+                        self.client.call(msg)
+                    failure.append(e.exception.args[0])
+                pages, _ = self.capture(refused)
+                self.assertEqual(failure, [t.Failure_ActionCancelled])
+                self.assertRefused(pages)
 
     def test_wrong_recipient(self):
         for name in ('eth-zec', 'usdceth-zec', 'sol-zec', 'usdcsol-eth',
