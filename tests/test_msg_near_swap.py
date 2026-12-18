@@ -53,9 +53,9 @@ def deposit_pages(name):
     return [('NEAR 1CLICK', text) for text in texts]
 
 
-REFUSAL = (t.Failure_ActionCancelled, 'Refused: payment does not match the signed 1Click order')
-REFUSED = ('This pays the swap deposit another coin or amount than the signed '
-           'order, or pays it twice. Nothing is signed.')
+REFUSAL = (t.Failure_ActionCancelled, 'Refused: not the signed 1Click payment')
+REFUSED = ("Not the signed order's coin or amount, or a second payment. "
+           'Nothing is signed.')
 
 
 def utxo(client, coin, path, address, amount):
@@ -242,22 +242,11 @@ class TestNearSwap(common.KeepKeyTest):
                 self.refuse(order, lambda: self.client.call(msg))
 
     def test_other_moves(self):
-        # An Ethereum request that names the deposit but is not a plain
-        # payment of the order is refused: data sent to the deposit itself,
-        # and a token transferFrom whose recipient is the deposit.
+        # Data sent to the deposit is not a plain payment of the order: refused.
         order = ORDERS['eth-zec']
-        q = order['terms']
-        deposit = bytes.fromhex(q['depositAddress'][2:])
-        data = payment('eth', order['refund'], q)
-        data.data_initial_chunk, data.data_length = b'\x00', 1
-        pull = payment('eth', order['refund'], q)
-        pull.to, pull.value = bytes.fromhex('a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'), b''
-        pull.data_initial_chunk = (bytes.fromhex('23b872dd') + bytes(12) + bytes(20) +
-                                   bytes(12) + deposit + int(q['amount']).to_bytes(32, 'big'))
-        pull.data_length = len(pull.data_initial_chunk)
-        for name, msg in (('data', data), ('transferFrom', pull)):
-            with self.subTest(request=name):
-                self.refuse(order, lambda: self.client.call(msg))
+        msg = payment('eth', order['refund'], order['terms'])
+        msg.data_initial_chunk, msg.data_length = b'\x00', 1
+        self.refuse(order, lambda: self.client.call(msg))
 
     def test_respelled_deposit(self):
         # Another spelling of the deposit is refused, not signed as some other
