@@ -3693,9 +3693,13 @@ JUNIT_MISSING_CAPABILITIES = set()
 # evidence requirement, including tests which also run on older releases.
 _DEVICE_ROWS = (
     ('E25', 'test_msg_near_swap', 'test_reviews',
-     'Review signed 1Click orders', 'Check the minimum, payout and refund on every route.'),
+     'Review signed 1Click orders',
+     'Show the deposit first, then the minimum, payout and refund on every route.'),
     ('E26', 'test_msg_near_swap', 'test_deposits',
-     'Match the signed deposit', 'Preserve the normal review and consume each proof once.'),
+     'Match the signed deposit',
+     'A payment equal to the signed deposit replaces its output page; each proof is used once.'),
+    ('E28', 'test_msg_near_swap', 'test_different_amount',
+     'Change the deposit amount', 'A different amount to the deposit is refused before signing.'),
     ('E27', 'test_msg_near_swap', 'test_wrong_recipient',
      'Change the recipient', 'A different recipient must never get the deposit label.'),
     ('L12', 'test_msg_bitcoin_only_variant', 'test_near_swap_has_no_capability_or_handler',
