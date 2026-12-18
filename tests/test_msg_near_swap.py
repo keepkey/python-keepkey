@@ -53,6 +53,7 @@ def deposit_pages(name):
     return [('NEAR 1CLICK', text) for text in texts]
 
 
+REFUSAL = (t.Failure_ActionCancelled, 'Refused: payment does not match the signed 1Click order')
 REFUSED = ('This pays the swap deposit another coin or amount than the signed '
            'order, or pays it twice. Nothing is signed.')
 
@@ -201,9 +202,9 @@ class TestNearSwap(common.KeepKeyTest):
                     def refused():
                         with self.assertRaises(CallException) as e:
                             sign()
-                        failure.append(e.exception.args[0])
+                        failure.append(e.exception.args[:2])
                     pages, _ = self.capture(refused)
-                    self.assertEqual(failure, [t.Failure_ActionCancelled])
+                    self.assertEqual(failure, [REFUSAL])
                     self.assertRefused(pages)
                     pages, _ = self.capture(sign)
                     self.assertNotIn('NEAR 1CLICK', [title for title, _ in pages])
@@ -213,27 +214,44 @@ class TestNearSwap(common.KeepKeyTest):
         self.assertNotIn('NEAR 1CLICK', [title for title, _ in pages])
         self.assertEqual(pages[-1], ('NEAR 1CLICK REFUSED', REFUSED))
 
+    def refuse(self, order, sign):
+        # Refused before any signature, and both the device and its reply say why.
+        self.load(order)
+        failure = []
+
+        def refused():
+            with self.assertRaises(CallException) as e:
+                sign()
+            failure.append(e.exception.args[:2])
+        pages, _ = self.capture(refused)
+        self.assertEqual(failure, [REFUSAL])
+        self.assertRefused(pages)
+
     def test_different_asset(self):
         # The order's amount in another asset of its chain, to its deposit, is
-        # refused before any signature: a token for a coin order and the coin
-        # for a token order.
+        # refused: a token for a coin order and the coin for a token order,
+        # even one whose token the device cannot name (USDT on TON).
         usdc = ORDERS['usdceth-zec']['terms']['originAsset']
         for name, source in (('eth-zec', 'usdceth'), ('usdceth-zec', 'eth'),
                              ('sol-zec', 'usdcsol'), ('usdcsol-eth', 'sol'),
-                             ('trx-eth', 'usdttrx'), ('usdttrx-eth', 'trx')):
+                             ('trx-eth', 'usdttrx'), ('usdttrx-eth', 'trx'),
+                             ('usdtton-eth', 'ton')):
             with self.subTest(pair=name, paid=source):
                 order = ORDERS[name]
                 msg = payment(source, order['refund'], dict(order['terms'], originAsset=usdc))
-                self.load(order)
-                failure = []
+                self.refuse(order, lambda: self.client.call(msg))
 
-                def refused():
-                    with self.assertRaises(CallException) as e:
-                        self.client.call(msg)
-                    failure.append(e.exception.args[0])
-                pages, _ = self.capture(refused)
-                self.assertEqual(failure, [t.Failure_ActionCancelled])
-                self.assertRefused(pages)
+    def test_respelled_deposit(self):
+        # Another spelling of the deposit is refused, not signed as some other
+        # address: letter case, or a destination tag it was not given.
+        order = ORDERS['btc-eth']
+        q = order['terms']
+        self.refuse(order, utxo(self.client, 'Bitcoin', order['refund'],
+                                q['depositAddress'].upper(), int(q['amount'])))
+        order = ORDERS['xrp-eth']
+        msg = payment('xrp', order['refund'], order['terms'])
+        msg.payment.destination_tag = 7
+        self.refuse(order, lambda: self.client.call(msg))
 
     def test_wrong_recipient(self):
         for name in ('eth-zec', 'usdceth-zec', 'sol-zec', 'usdcsol-eth',
