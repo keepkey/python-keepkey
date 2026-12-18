@@ -2220,6 +2220,12 @@ SECTIONS = [
           'GetFeatures between review and refresh invalidates the challenge. '
           'Finish then fails without a signing prompt.',
           []),
+         ('S41', 'test_msg_solana_two_step', 'test_near_sol_order_refuses_certified_review',
+          'A Solana 1Click order refuses a certified review',
+          'With a Solana NEAR 1Click order loaded, a certified Solana review is refused with the '
+          'NEAR 1CLICK REFUSED page and reply. An Ethereum order leaves the review and its '
+          'signature alone.',
+          []),
      ]),
 
     ('T', 'TRON', '7.14.0',
@@ -3616,6 +3622,7 @@ _TEST_MIN_VERSION = {
     ('test_msg_solana_two_step', 'test_unchanged_blockhash_consumes_review'): '7.17.0',
     ('test_msg_solana_two_step', 'test_changed_amount_consumes_review'): '7.17.0',
     ('test_msg_solana_two_step', 'test_feature_poll_cancels_review'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_near_sol_order_refuses_certified_review'): '7.17.0',
     ('test_msg_tron_signtx',
      'test_tron_usdt_unlimited_approve_names_spender'): '7.17.0',
     ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.17.0',

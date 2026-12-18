@@ -96,7 +96,7 @@ class TestReportVariantValidation(unittest.TestCase):
     def test_two_step_solana_tracks_release_product_and_capability(self):
         results = catalog_results_with_solana_lut_skipped('7.17.0')
         controls = [key for key in results if key.startswith('test_msg_solana_two_step::')]
-        self.assertEqual(7, len(controls))
+        self.assertEqual(8, len(controls))
         for key in controls:
             results[key] = 'skip'
         missing = {'solana-lut-attestation'}
