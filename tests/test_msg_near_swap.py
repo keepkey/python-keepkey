@@ -241,6 +241,24 @@ class TestNearSwap(common.KeepKeyTest):
                 msg = payment(source, order['refund'], dict(order['terms'], originAsset=usdc))
                 self.refuse(order, lambda: self.client.call(msg))
 
+    def test_other_moves(self):
+        # An Ethereum request that names the deposit but is not a plain
+        # payment of the order is refused: data sent to the deposit itself,
+        # and a token transferFrom whose recipient is the deposit.
+        order = ORDERS['eth-zec']
+        q = order['terms']
+        deposit = bytes.fromhex(q['depositAddress'][2:])
+        data = payment('eth', order['refund'], q)
+        data.data_initial_chunk, data.data_length = b'\x00', 1
+        pull = payment('eth', order['refund'], q)
+        pull.to, pull.value = bytes.fromhex('a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'), b''
+        pull.data_initial_chunk = (bytes.fromhex('23b872dd') + bytes(12) + bytes(20) +
+                                   bytes(12) + deposit + int(q['amount']).to_bytes(32, 'big'))
+        pull.data_length = len(pull.data_initial_chunk)
+        for name, msg in (('data', data), ('transferFrom', pull)):
+            with self.subTest(request=name):
+                self.refuse(order, lambda: self.client.call(msg))
+
     def test_respelled_deposit(self):
         # Another spelling of the deposit is refused, not signed as some other
         # address: letter case, or a destination tag it was not given.
