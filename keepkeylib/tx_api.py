@@ -281,3 +281,5 @@ TxApiBitcoinGold = TxApiInsight(network='insight_bitcoingold', url='https://btg.
 TxApiGroestlcoin = TxApiInsight(network='insight_groestlcoin', url='https://groestlsight.groestlcoin.org/api')
 TxApiGroestlcoinTestnet = TxApiInsight(network='insight_groestlcoin_testnet', url='https://groestlsight-test.groestlcoin.org/api')
 TxApiDash = TxApiInsight(network='insight_dash', url='https://dash.coinquery.com/api')
+# Cache only: the DigiDollar fixtures are regtest transactions no public explorer has, so a miss fails
+TxApiDigiByte = TxApiInsight(network='insight_digibyte', url=None)

@@ -395,6 +395,8 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
         self.requires_firmware("7.17.0")
         self.assertNotIn(proto.Features.CAPABILITY_DIGIDOLLAR_ADDRESS,
                          self.client.features.capabilities)
+        self.assertNotIn(proto.Features.CAPABILITY_DIGIDOLLAR_TRANSFER,
+                         self.client.features.capabilities)
         self.setup_mnemonic_nopin_nopassphrase()
         taproot = [2147483734, 2147483648, 2147483648, 0, 0]
         resp = self._probe(proto.GetAddress(
