@@ -389,6 +389,37 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
             quote_projection=b'{}')
         self._assert_unknown_message('NearSwapOrder', self._probe(msg))
 
+    def test_digidollar_has_no_capability_and_is_refused(self):
+        """No DigiDollar address here, never a Bitcoin address in its place;
+        the signer's DigiDollar refusals hold on this product too."""
+        self.requires_firmware("7.17.0")
+        self.assertNotIn(proto.Features.CAPABILITY_DIGIDOLLAR_ADDRESS,
+                         self.client.features.capabilities)
+        self.setup_mnemonic_nopin_nopassphrase()
+        taproot = [2147483734, 2147483648, 2147483648, 0, 0]
+        resp = self._probe(proto.GetAddress(
+            address_n=taproot, coin_name='Bitcoin',
+            script_type=proto_types.SPENDTAPROOT, digidollar=True))
+        self.assertIsInstance(resp, proto.Failure)
+        self.assertEqual(resp.code, proto_types.Failure_SyntaxError)
+        self.assertEqual(resp.message, 'Invalid DigiDollar address request')
+
+        resp = self._probe(proto.SignTx(coin_name='Bitcoin', inputs_count=1,
+                                        outputs_count=1, version=0x02000770))
+        self.assertIsInstance(resp, proto.Failure)
+        self.assertEqual(resp.message,
+                         'DigiDollar transactions are not supported')
+
+        resp = self.client.call_raw(proto.SignTx(
+            coin_name='Bitcoin', inputs_count=1, outputs_count=1))
+        self.assertIsInstance(resp, proto.TxRequest)
+        resp = self._probe(proto.TxAck(tx=proto_types.TransactionType(
+            inputs=[proto_types.TxInputType(
+                address_n=taproot, prev_hash=PREV_HASH, prev_index=0,
+                amount=0, script_type=proto_types.SPENDTAPROOT)])))
+        self.assertIsInstance(resp, proto.Failure)
+        self.assertEqual(resp.message, 'Zero-value input may hold DigiDollar')
+
     def test_altcoin_coin_names_are_refused(self):
         """A stripped coin is refused by name, on a handler that still exists.
 
