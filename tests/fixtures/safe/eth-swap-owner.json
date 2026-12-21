@@ -1,0 +1,76 @@
+{
+  "safeTxHash": "0x2ddaeaa28a53399dfaec179810563178d99a762a1af16131852e74cae3430e24",
+  "typedData": {
+    "types": {
+      "EIP712Domain": [
+        {
+          "name": "chainId",
+          "type": "uint256"
+        },
+        {
+          "name": "verifyingContract",
+          "type": "address"
+        }
+      ],
+      "SafeTx": [
+        {
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "name": "value",
+          "type": "uint256"
+        },
+        {
+          "name": "data",
+          "type": "bytes"
+        },
+        {
+          "name": "operation",
+          "type": "uint8"
+        },
+        {
+          "name": "safeTxGas",
+          "type": "uint256"
+        },
+        {
+          "name": "baseGas",
+          "type": "uint256"
+        },
+        {
+          "name": "gasPrice",
+          "type": "uint256"
+        },
+        {
+          "name": "gasToken",
+          "type": "address"
+        },
+        {
+          "name": "refundReceiver",
+          "type": "address"
+        },
+        {
+          "name": "nonce",
+          "type": "uint256"
+        }
+      ]
+    },
+    "primaryType": "SafeTx",
+    "domain": {
+      "chainId": 1,
+      "verifyingContract": "0x849D52316331967b6fF1198e5E32A0eB168D039d"
+    },
+    "message": {
+      "to": "0x849D52316331967b6fF1198e5E32A0eB168D039d",
+      "value": "0",
+      "data": "0xe318b52b0000000000000000000000005ffdab6a4907e9e65b342d9b2929960b0989a24600000000000000000000000048a9d0953c8959aeb19ba55f5c04b0a54c84823c000000000000000000000000bab04858c4ebbb226dd12b38639e59450820536f",
+      "operation": 0,
+      "safeTxGas": 0,
+      "baseGas": 0,
+      "gasPrice": "0",
+      "gasToken": "0x0000000000000000000000000000000000000000",
+      "refundReceiver": "0x0000000000000000000000000000000000000000",
+      "nonce": 2740
+    }
+  }
+}

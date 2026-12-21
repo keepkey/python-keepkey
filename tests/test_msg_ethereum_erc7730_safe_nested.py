@@ -262,10 +262,11 @@ class TestSafeNestedTwap(Certified, Erc7730Harness, common.KeepKeyTest):
         self.assertIsInstance(result, proto.Failure)
 
 
-BATCH8 = os.getenv(
-    "KK_BATCH8_JSON",
-    "/Users/highlander/keepkey-toolchain/worker-b78/worker/shared/"
-    "production-erc7730-batch8.json")
+# Only the public typed payloads and unsigned programs used here are bundled.
+# Explicit overrides let maintainers replay a different catalog locally.
+_SAFE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "safe")
+BATCH8 = os.getenv("KK_BATCH8_JSON", os.path.join(_SAFE_DIR, "batch8.json"))
+FIXTURES = os.getenv("KK_SAFE_FIXTURES", _SAFE_DIR)
 
 
 def batch8_programs(chain):
@@ -292,8 +293,6 @@ class TestSafeBatch8OnTheRealBatch(Certified, Erc7730Harness, common.KeepKeyTest
         self.requires_release_capability("safe-typed-calls")
         if os.getenv("KK_CLEARSIGN_TEST_ROOT") != SAFE_TEST_ROOT:
             raise unittest.SkipTest("requires the emulator-only Safe test root")
-        if not os.path.exists(BATCH8):
-            raise unittest.SkipTest("batch 8 catalog JSON not available")
         self.setup_mnemonic_abandon()
         self.client.apply_policy("AdvancedMode", 0)
         self.programs = batch8_programs(CHAIN)
@@ -365,10 +364,6 @@ class TestSafeBatch8OnTheRealBatch(Certified, Erc7730Harness, common.KeepKeyTest
         self.assertIn("0x6cf1e9ca41f7611def408122793c358a3d11e5a5", joined)
 
 
-FIXTURES = os.getenv(
-    "KK_SAFE_FIXTURES",
-    "/Users/highlander/keepkey-toolchain/vault-cs-judge/projects/keepkey-vault/"
-    "__tests__/fixtures/safe")
 REPLAY_OUT = os.getenv("KK_SAFE_REPLAY_OUT")
 BASE_USDC = bytes.fromhex("833589fcd6edb6e08f4c7c32d4f71b54bda02913")
 TRANSFER = "transfer(address to,uint256 amount)"
@@ -397,8 +392,6 @@ class TestRealSafeFixtures(Certified, Erc7730Harness, common.KeepKeyTest):
         self.requires_release_capability("safe-typed-calls")
         if os.getenv("KK_CLEARSIGN_TEST_ROOT") != SAFE_TEST_ROOT:
             raise unittest.SkipTest("requires the emulator-only Safe test root")
-        if not (os.path.exists(BATCH8) and os.path.isdir(FIXTURES)):
-            raise unittest.SkipTest("batch 8 JSON or Safe fixtures not available")
         self.setup_mnemonic_abandon()
         self.client.apply_policy("AdvancedMode", 0)
 

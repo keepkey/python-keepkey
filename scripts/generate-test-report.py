@@ -10,7 +10,11 @@ Usage:
   python3 scripts/generate-test-report.py --fw-version=7.10.0 --junit=junit.xml --output=test-report.pdf
 """
 import struct, zlib, os, sys, argparse
-from datetime import datetime
+import collections
+import hashlib
+import re
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 # Make keepkeylib importable regardless of invocation cwd (pytest inserts it
 # automatically; this script is often run standalone as
@@ -35,7 +39,8 @@ def _read_png_pixels(path):
     with open(path, 'rb') as f:
         data = f.read()
     # Minimal PNG parser -- skip signature, find IDAT, decompress
-    assert data[:8] == b'\x89PNG\r\n\x1a\n'
+    if data[:8] != b'\x89PNG\r\n\x1a\n':
+        raise ValueError('Invalid PNG signature: %s' % path)
     pos = 8
     idat_chunks = []
     width = height = 0
@@ -46,6 +51,8 @@ def _read_png_pixels(path):
         if chunk_type == b'IHDR':
             width = struct.unpack('>I', chunk_data[0:4])[0]
             height = struct.unpack('>I', chunk_data[4:8])[0]
+            if (width, height) != (256, 64) or chunk_data[8:] != bytes([8, 0, 0, 0, 0]):
+                raise ValueError('Expected a 256x64 grayscale OLED capture: %s' % path)
         elif chunk_type == b'IDAT':
             idat_chunks.append(chunk_data)
         pos += 12 + length
@@ -53,6 +60,8 @@ def _read_png_pixels(path):
     # Remove filter bytes (1 byte per row)
     pixels = bytearray()
     stride = width + 1  # filter byte + pixel data
+    if not width or len(raw) != stride * height or any(raw[::stride]):
+        raise ValueError('Invalid or filtered OLED rows: %s' % path)
     for y in range(height):
         row_start = y * stride + 1  # skip filter byte
         pixels.extend(raw[row_start:row_start + width])
@@ -63,6 +72,7 @@ class PDF:
         self.pages = []  # (ops_str, w, h, [(img_name, img_obj_placeholder)])
         self.images = {}  # name -> (pixels, width, height)
         self._img_counter = 0
+        self.bookmarks = []
 
     def register_image(self, path):
         """Register a PNG image, returns image name for use in pages."""
@@ -78,6 +88,11 @@ class PDF:
         ops = []
         img_refs = []  # image names used on this page
         for item in lines:
+            if item[0] == 'BOX':
+                _, x, y, width, height, color = item
+                ops.append('q %s %s %s rg %s %s %s %s re f Q' %
+                           (*color, x, y, width, height))
+                continue
             if item[0] == 'IMG':
                 # ('IMG', x, y, display_w, display_h, img_name)
                 _, x, y, dw, dh, img_name = item
@@ -85,16 +100,17 @@ class PDF:
                 img_refs.append(img_name)
                 continue
             y, sz, txt = item[0], item[1], item[2]
+            x = item[5] if len(item) > 5 else 40
             style = item[3] if len(item) > 3 else False
             color = item[4] if len(item) > 4 else None
             txt = _ascii(txt).replace('\\','\\\\').replace('(','\\(').replace(')','\\)')
             if color:
                 ops.append(f'{color[0]} {color[1]} {color[2]} rg')
             if style == 'ding':
-                ops.append(f'BT /F3 {sz} Tf 40 {y} Td ({txt}) Tj ET')
+                ops.append(f'BT /F3 {sz} Tf {x} {y} Td ({txt}) Tj ET')
             else:
-                f = '/F2' if style else '/F1'
-                ops.append(f'BT {f} {sz} Tf 40 {y} Td ({txt}) Tj ET')
+                f = '/F4' if style == 'display' else '/F2' if style else '/F1'
+                ops.append(f'BT {f} {sz} Tf {x} {y} Td ({txt}) Tj ET')
             if color:
                 ops.append('0 0 0 rg')
         self.pages.append(('\n'.join(ops), w, h, img_refs))
@@ -107,7 +123,8 @@ class PDF:
             b'4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
             b'5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>\nendobj\n',
         ]
-        nxt = 6
+        objs.append(b'6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>\nendobj\n')
+        nxt = 7
 
         # Add image XObjects
         img_obj_ids = {}  # img_name -> obj_id
@@ -119,7 +136,9 @@ class PDF:
             nxt += 1
 
         pids = []
-        for stream, w, h, img_refs in self.pages:
+        for page_no, (stream, w, h, img_refs) in enumerate(self.pages, 1):
+            stream += f'\nBT /F2 8 Tf 517 25 Td ({page_no}   /   {len(self.pages)}) Tj ET'
+
             c = zlib.compress(stream.encode('latin-1', 'replace'))
             objs.append(f'{nxt} 0 obj\n<< /Length {len(c)} /Filter /FlateDecode >>\nstream\n'.encode() + c + b'\nendstream\nendobj\n')
             stream_id = nxt; nxt += 1
@@ -131,10 +150,23 @@ class PDF:
                 if xobj_entries:
                     xobj_dict = f' /XObject << {xobj_entries} >>'
 
-            objs.append(f'{nxt} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Contents {stream_id} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>{xobj_dict} >> >>\nendobj\n'.encode())
+            objs.append(f'{nxt} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Contents {stream_id} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >>{xobj_dict} >> >>\nendobj\n'.encode())
             pids.append(nxt); nxt += 1
 
         objs[1] = f'2 0 obj\n<< /Type /Pages /Kids [{" ".join(f"{p} 0 R" for p in pids)}] /Count {len(pids)} >>\nendobj\n'.encode()
+        if self.bookmarks:
+            # A flat outline keeps sections accessible in viewers without a TOC search.
+            objs[0] = (f'1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Outlines {nxt} 0 R '
+                       '/PageMode /UseOutlines >>\nendobj\n').encode()
+            last = nxt + len(self.bookmarks)
+            objs.append((f'{nxt} 0 obj\n<< /Type /Outlines /First {nxt+1} 0 R '
+                         f'/Last {last} 0 R /Count {len(self.bookmarks)} >>\nendobj\n').encode())
+            for idx, (title, page) in enumerate(self.bookmarks, nxt + 1):
+                before = f'/Prev {idx-1} 0 R ' if idx > nxt + 1 else ''
+                after = f'/Next {idx+1} 0 R ' if idx < last else ''
+                name = 'FEFF' + title.encode('utf-16-be').hex()
+                objs.append((f'{idx} 0 obj\n<< /Title <{name}> /Parent {nxt} 0 R '
+                             f'{before}{after}/Dest [{pids[page]} 0 R /Fit] >>\nendobj\n').encode())
         with open(path, 'wb') as f:
             f.write(b'%PDF-1.4\n')
             offs = []
@@ -329,119 +361,6 @@ def _screens_for(fw_version, mod, meth, screens):
     return screens
 
 
-def _w(text, n=95):
-    words, lines, cur = text.split(), [], ''
-    for w in words:
-        if cur and len(cur)+1+len(w) > n: lines.append(cur); cur = w
-        else: cur = f'{cur} {w}' if cur else w
-    if cur: lines.append(cur)
-    return lines
-
-def _frame_lit_ratio(path):
-    """Fraction of lit pixels in an OLED PNG, or None if unreadable."""
-    try:
-        pixels, w, h = _read_png_pixels(path)
-        if not w or not h:
-            return None
-        return sum(1 for b in pixels if b > 128) / float(w * h)
-    except Exception:
-        return None
-
-
-def _frame_hash(path):
-    """Content hash of an OLED PNG with the top-right animation region masked
-    (the scroll arrow renders in a per-capture animation state, defeating
-    exact-byte comparison of otherwise identical screens). None if unreadable.
-    """
-    try:
-        import hashlib
-        pixels, w, h = _read_png_pixels(path)
-        if not w or not h:
-            return None
-        px = bytearray(pixels)
-        for y in range(min(16, h)):
-            row = y * w
-            for x in range(max(0, w - 64), w):
-                px[row + x] = 0
-        return hashlib.md5(bytes(px)).hexdigest()
-    except Exception:
-        return None
-
-
-# hash -> number of distinct test dirs the frame appears in. 1 = the frame is
-# unique to its test (its own content); large = generic device chrome shared
-# across unrelated tests (load-device prompt, policy toggles, lock screens).
-_FRAME_DIR_COUNTS = {}
-# Hashes appearing in >= 3 distinct dirs — used to keep chrome out of the
-# "extra frames" strip when a test has real content frames of its own.
-_GENERIC_FRAME_HASHES = set()
-
-def _build_frame_census(screenshot_dir):
-    """Populate the cross-test frame census from every per-test capture dir."""
-    _FRAME_DIR_COUNTS.clear()
-    _GENERIC_FRAME_HASHES.clear()
-    if not screenshot_dir or not os.path.isdir(screenshot_dir):
-        return
-    dirs_per_hash = {}
-    for mod in sorted(os.listdir(screenshot_dir)):
-        mod_dir = os.path.join(screenshot_dir, mod)
-        if not os.path.isdir(mod_dir):
-            continue
-        for meth in sorted(os.listdir(mod_dir)):
-            test_dir = os.path.join(mod_dir, meth)
-            if not os.path.isdir(test_dir):
-                continue
-            for f in os.listdir(test_dir):
-                if not f.startswith('btn'):
-                    continue
-                h = _frame_hash(os.path.join(test_dir, f))
-                if h:
-                    dirs_per_hash.setdefault(h, set()).add(test_dir)
-    _FRAME_DIR_COUNTS.update((h, len(d)) for h, d in dirs_per_hash.items())
-    _GENERIC_FRAME_HASHES.update(
-        h for h, dirs in dirs_per_hash.items() if len(dirs) >= 3)
-
-
-def _pick_best_frame(test_dir, btn_files):
-    """Pick the best screenshot for a test.
-
-    setUp noise (wipe/load frames) is removed at capture time for the signing
-    tests (see reset_screenshots / setup_mnemonic_*), so the frames here are
-    the test's own operation confirms. Defensive layers on top:
-    - blank/near-blank frames (idle, lock glyph) are NEVER shown — a reject
-      that fires before any confirm UI gets no image, not a blank one;
-    - rank by how test-SPECIFIC a frame is (fewest other test dirs showing the
-      byte-identical screen), so shared chrome (the load-device prompt, policy
-      toggles) loses to the test's own screens, yet still renders when it IS
-      the content (gate tests whose every frame is shared chrome);
-    - density breaks ties (the address/amount screen carries more lit pixels
-      than a bare "Sign?" prompt); dense out-of-band frames (QR screens) are
-      a last resort behind in-band ones.
-
-    ponytail: specificity census + density, no OCR — capture-time reset is the
-    real guard, this is the safety net.
-    """
-    if not btn_files:
-        return None
-    inband, dense = [], []
-    for f in btn_files:
-        p = os.path.join(test_dir, f)
-        r = _frame_lit_ratio(p)
-        if r is None or r < 0.02:
-            continue  # unreadable or blank/lock — never show
-        if r > 0.55:
-            dense.append((r, f))  # QR/near-full: last resort, real content
-            continue
-        h = _frame_hash(p)
-        inband.append((_FRAME_DIR_COUNTS.get(h, 1), -r, f))
-    if inband:
-        inband.sort()
-        return os.path.join(test_dir, inband[0][2])
-    if dense:
-        dense.sort()
-        return os.path.join(test_dir, dense[-1][1])
-    return None
-
 def detect_fw():
     try:
         from keepkeylib.transport_udp import UDPTransport
@@ -469,21 +388,15 @@ def parse_junit(path):
     'mod::meth' key at all, which made every native unit test structurally
     impossible to put in SECTIONS -- the firmware-unit XMLs were merged in and
     then silently unusable."""
+    JUNIT_CENSUS.update(ran=0, skipped=0, native=0)
+    JUNIT_MISSING_CAPABILITIES.clear()
     if not path or not os.path.exists(path): return {}
     import xml.etree.ElementTree as ET
     results = {}
     for tc in ET.parse(path).iter('testcase'):
         name = tc.get('name', '')
         cls = tc.get('classname', '')
-        if tc.find('failure') is not None: status = 'fail'
-        elif tc.find('error') is not None: status = 'error'
-        elif tc.find('skipped') is not None:
-            status = 'skip'
-            reason = tc.find('skipped').get('message', '')
-            if reason.startswith(CAPABILITY_SKIP_PREFIX):
-                JUNIT_MISSING_CAPABILITIES.add(
-                    reason[len(CAPABILITY_SKIP_PREFIX):].strip())
-        else: status = 'pass'
+        status = _junit_status(tc)
         JUNIT_CENSUS['ran'] += 1
         # 'ran' counts every collected testcase, skips included. A version-gated
         # feature test that SKIPs on an older emulator is NOT evidence the feature
@@ -509,7 +422,10 @@ def parse_junit(path):
             results[f'{cls}.{name}'] = status
         # Key by module::method (disambiguates collisions like test_sign_btc_eth_swap)
         if mod:
-            results[f'{mod}::{name}'] = status
+            key = f'{mod}::{name}'
+            if mod in _DEVICE_PRODUCTS and key in results:
+                status = 'error'
+            results[key] = status
         # Bare method fallback -- only set if no collision
         if name not in results or status == 'pass':
             results[name] = status
@@ -520,56 +436,6 @@ def parse_junit(path):
 # ---------------------------------------------------------------
 # (id, module, method, title, context, [screenshots])
 # context = why this test exists, what it proves, what user sees
-
-# Tests whose whole point is the ordered on-device review sequence — render
-# every review screen in order (who/what/why), not a single "best" thumbnail.
-FULL_SEQUENCE_TESTS = {
-    ('test_msg_zcash_sign_pczt_device',
-     'test_shielded_output_review_is_two_screens'),
-    # The additive invariant IS an ordered-sequence claim: the decoded screens
-    # are additional and the baseline raw review still follows them. Showing a
-    # best-of-3 sample would hide exactly the thing being proved.
-    ('test_msg_ethereum_clearsign_additive',
-     'test_successful_decode_still_runs_the_raw_review'),
-    ('test_msg_ethereum_clearsign_additive',
-     'test_v2_schema_decode_still_runs_the_raw_review'),
-    ('test_msg_ethereum_clearsign_additive',
-     'test_failed_signature_falls_back_to_the_unverified_review'),
-    # The claim is the order: name, then the full address.
-    ('test_msg_ethereum_certified_contacts',
-     'test_certifying_shows_every_contact_and_signs_only_the_commitment'),
-    ('test_msg_ethereum_certified_contacts',
-     'test_a_send_to_a_contact_names_it_and_still_shows_the_address'),
-    # The claim is the order: the 7.16 address screen, then the name.
-    ('test_msg_ethereum_approve_names',
-     'test_vouched_spender_is_named_after_its_address'),
-    ('test_msg_ethereum_approve_names',
-     'test_vouched_send_recipient_is_named_after_its_address'),
-    ('test_msg_ethereum_clear_signing', 'test_binding_happy_path_signs_and_recovers'),
-    ('test_msg_ethereum_clear_signing', 'test_clearsign_uniswap_v2_eth_to_token'),
-    # ERC-7730 runtime: the order of the screens is the claim.
-    ('test_msg_ethereum_erc7730_runtime', 'test_interpolated_intent_parts_show_the_same_values_as_fields'),
-    ('test_msg_ethereum_erc7730_runtime', 'test_embedded_call_is_shown_under_a_blind_sign_warning'),
-    ('test_msg_ethereum_erc7730_runtime', 'test_inner_call_is_clear_signed_with_its_own_definition'),
-    ('test_msg_ethereum_erc7730_runtime', 'test_restoring_outer_definition_rejects_another_valid_definition'),
-    ('test_msg_ethereum_erc7730_runtime', 'test_an_inner_definition_the_device_refuses_falls_back_to_blind'),
-    # The newest/highest-stakes tx shapes get the full ordered walkthrough too.
-    ('test_msg_ethereum_clear_signing', 'test_clearsign_eip7702_setcode_authorization'),
-    ('test_msg_ethereum_clear_signing', 'test_clearsign_erc4337_entrypoint_v0_7_handleops'),
-    ('test_msg_ethereum_clear_signing', 'test_clearsign_safe_exectransaction'),
-    ('test_msg_ethereum_clear_signing', 'test_clearsign_permit2_permit_transfer_from'),
-    ('test_msg_ethereum_clear_signing',
-     'test_v2_calldata_length_mismatch_falls_back_to_raw_review'),
-    # Native THOR/MAYA memo hardening: the raw memo pager (MEMO 1/N .. N/N,
-    # complete memo bytes, sole memo gate) IS the security story — show every
-    # page for every memo variant, not a single best frame.
-    ('test_msg_thorchain_signtx', 'test_thorchain_sign_tx'),
-    ('test_msg_mayachain_signtx', 'test_mayachain_sign_tx_memos'),
-    ('test_msg_osmosis_signtx', 'test_osmosis_swap_max_fields_are_fully_paged'),
-    # Every screen of a certified Solana review is a claim about what the user
-    # was shown before signing.
-    ('test_msg_solana_schema_v2', 'test_certified_soltoshi_join_reviews_every_screen'),
-}
 
 def _v_catalog_tests(start_id=17):
     """Generate one V-section test entry per CLEARSIGN_FLOWS flow (skipping
@@ -677,7 +543,7 @@ SECTIONS = [
      'assertion proves the device refused or signed, but only the screen proves the user was '
      'told the truth about what they approved.',
      [
-         'DISCLOSURE RULE: every byte covered by the signature must be reachable on screen.',
+         'Review decoded fields or compare the complete payload hash on the raw review path.',
          '',
          'The defects this section guards against, all shipped at some point:',
          '- bytes past an embedded NUL were signed and never drawn ("%s" stops at 0x00)',
@@ -732,11 +598,9 @@ SECTIONS = [
           'screenshot list below is the assertion.',
           []),
          ('J10', 'test_verify_typed_data', 'test_structured_eip712_is_refused',
-          'Structured EIP-712 is closed by default',
-          'The legacy JSON parser could not guarantee that every displayed value was the '
-          'canonical value being hashed, and one screen took its title from the attacker-supplied '
-          'domain name. The feature is withdrawn rather than shipped with a screen it could not '
-          'vouch for: zero screens, refusal on the wire.',
+          'Refuse the legacy EIP-712 JSON request',
+          'The test checks refusal of the older one-shot JSON request. Section TD covers the '
+          'separate streaming protocol for structured data.',
           []),
          ('J12', 'test_msg_ping', 'test_ping_long_body_is_paged',
           'A long body is paged, not clipped',
@@ -755,73 +619,46 @@ SECTIONS = [
           ['Single unnumbered confirmation screen']),
      ]),
     ('X', 'Device Specifications', '0.0.0',
-     'The KeepKey is an open-source hardware wallet built on an ARM Cortex-M3 (STM32F205, 120MHz) '
-     'with a 256x64 monochrome OLED, single confirmation button, and micro-USB interface. The '
-     'bootloader (v2.x) verifies the firmware signature using redundant F3 checks before '
-     'transferring control. Supported bootloaders can be updated by the protected bootloader '
-     'updater, which checks the existing version and verifies the update bytes before and '
-     'after writing; the bootloader is not immutable.',
+     'KeepKey uses a 256 by 64 pixel display and one button to review requests. The emulator '
+     'captures display contents and protocol messages. Hardware timing, button handling, USB '
+     'compatibility and signed firmware installation require separate device checks.',
      [
-         'BOOT SEQUENCE:',
-         '1. USB connect -> bootloader executes (always first)',
-         '2. F3 signature check (redundant dual-path verify)',
-         '3. Valid -> KeepKey logo -> firmware runs',
-         '4. Invalid/missing -> "UPDATE FIRMWARE" screen',
-         '5. Firmware upload -> verify -> flash -> reboot -> re-verify',
+         'Wallet access',
+         '- The device signs transactions with the wallet keys.',
+         '- The PIN grid changes for each request. The host sends positions from that grid.',
+         '- A BIP-39 passphrase selects a wallet derived from the same backup words.',
          '',
-         'HARDWARE:',
-         '- MCU: STM32F205RET6, 120MHz, 128KB bootloader + 896KB firmware',
-         '- Display: 256x64 OLED (SSD1306), monochrome, used for ALL confirmations',
-         '- Input: single capacitive button (confirm/reject)',
-         '- USB: micro-B, HID + WebUSB transports, HID fallback',
-         '- Storage: BIP-39 seed encrypted in isolated flash region',
-         '- Curves: secp256k1, ed25519, NIST P-256; regular firmware also includes Pallas/Orchard',
+         'Review and privacy',
+         '- Bitcoin change recognized by the device may skip a separate output prompt.',
+         '- In Full 7.17, sharing a Monero private view key reveals incoming payments',
+         '  across networks and subaddresses at that wallet path. The key cannot spend funds.',
+         '- Full also supports export of a Zcash full viewing key. See section Z for the checks.',
          '',
-         'SECURITY MODEL:',
-         '- All private key operations happen on-device, keys never leave',
-         '- Every transaction output displayed on OLED for user verification',
-         '- PIN grid randomized on each prompt (position-based, not digit-based)',
-         '- BIP-39 passphrase creates hidden wallets (plausible deniability)',
-         '',
-         'FIRMWARE VARIANTS (7.15, PR #282):',
-         '- Full multi-chain (default): all coin families including Zcash Orchard privacy;',
-         '  firmware_variant = model name.',
-         '- Bitcoin-only (KK_BITCOIN_ONLY): only Bitcoin + Testnet; all altcoin and',
-         '  shielded-Zcash handlers stripped; firmware_variant = KeepKeyBTC (EmulatorBTC',
-         '  on the emulator). Clients gate multi-chain-only tests on this string.',
-         '- There is no separate Zcash artifact: KK_ZCASH_PRIVACY is ON for the regular',
-         '  product and OFF only for KK_BITCOIN_ONLY.',
-         '',
-         'SEED LOCK (7.15, PR #282):',
-         '- A seed created under bitcoin-only firmware is stamped in a reserved storage-',
-         '  version band. Multi-chain firmware refuses to load it and requires an explicit',
-         '  wipe (wipe-to-exit); the seed is never exposed to stripped-out code. Old',
-         '  multi-chain firmware treats the band as unknown and resets.',
+         'Product compatibility in 7.17',
+         '- Full includes multiple chains and shielded Zcash. Bitcoin-only supports Bitcoin',
+         '  and Testnet. A wallet created on Bitcoin-only uses a separate storage format.',
+         '- Full refuses that wallet and preserves the stored record. A wallet created on',
+         '  Full keeps its normal format when opened by Bitcoin-only. See section U.',
      ], []),
 
     ('C', 'Core - Device Lifecycle', '7.0.0',
-     'Fundamental device security operations. Every firmware version must pass these tests. '
-     'A failure here is an absolute release blocker - these protect seed generation, backup, '
-     'recovery, and access control.',
+     'The lifecycle tests cover setup, backup, recovery and access settings. Each example describes '
+     'the checks its test performs. Hardware qualification requires separate evidence.',
      [
-         'WIPE: Erases all keys and settings, returns to factory state',
-         'RESET: Generates cryptographic entropy -> BIP-39 mnemonic displayed on OLED only',
-         'RECOVERY: Cipher-based entry (scrambled keyboard on OLED) prevents keyloggers',
-         'PIN: Randomized grid on OLED, user enters position not digit',
-         'PASSPHRASE: Additional BIP-39 word, empty string = default wallet',
+         'Reset creates a new backup. Wipe removes the wallet and its settings.',
+         'Recovery uses a character mapping shown on the device.',
+         'Use a dry run to compare backup words with the current wallet.',
+         'In 7.17, removing the PIN also disables the wipe code and failed PIN limit.',
      ],
      [
          ('C1', 'test_msg_wipedevice', 'test_wipe_device',
           'Wipe device',
-          'Erases all keys, PIN, settings. Device shows "WIPE DEVICE - Do you want to erase your '
-          'private keys and settings?" on OLED. User must press button to confirm. After wipe, '
-          'device is uninitialized - no operations work until a new seed is loaded or generated.',
+          'The test confirms the wipe and checks that the device reports an uninitialized wallet.',
           ['Wipe confirmation screen']),
          ('C2', 'test_msg_resetdevice', 'test_reset_device',
-          'Generate new seed',
-          'Device generates 256 bits of entropy from hardware RNG, converts to BIP-39 mnemonic, '
-          'and displays words on OLED one page at a time. Words are NEVER sent to the host. '
-          'User writes them down as their backup.',
+          'Create a 12-word backup',
+          'This reset requests 128 bits and a 12-word backup without a PIN or passphrase. Separate '
+          'reset tests request 18 and 24 words.',
           ['Seed word display']),
          ('C3', 'test_msg_resetdevice', 'test_reset_device_pin',
           'Generate seed with PIN',
@@ -839,27 +676,28 @@ SECTIONS = [
           'accidental seed replacement which would strand funds on the old seed.',
           []),
          ('C6', 'test_msg_loaddevice', 'test_load_device_1',
-          'Load 12-word mnemonic (debug)',
-          'Debug-only operation: loads a known 12-word mnemonic for testing. In production, '
-          'seeds can only be generated on-device or recovered via cipher entry.',
+          'Load a 12-word test backup',
+          'The debug test checks the loaded words, empty PIN and disabled passphrase setting.',
           []),
          ('C7', 'test_msg_loaddevice', 'test_load_device_2',
-          'Load 18-word mnemonic (debug)',
-          'Tests 18-word BIP-39 mnemonic support (192 bits of entropy).',
+          'Load a protected 12-word backup',
+          'The debug test checks the 12 words, the four-digit PIN and the enabled passphrase '
+          'setting.',
           []),
          ('C8', 'test_msg_loaddevice', 'test_load_device_3',
-          'Load 24-word mnemonic (debug)',
-          'Tests 24-word BIP-39 mnemonic support (256 bits of entropy, maximum security).',
+          'Load an extended private key',
+          'The test imports a known test key, checks that passphrase protection is off and compares '
+          'the Bitcoin address with the expected address.',
           []),
          ('C9', 'test_msg_loaddevice', 'test_load_device_utf',
-          'Load with UTF-8 device label',
-          'Verifies the device handles non-ASCII characters in labels without corruption.',
+          'Normalize Unicode wallet inputs',
+          'The debug test loads equivalent Unicode forms of the words and passphrase and compares '
+          'the resulting Bitcoin addresses.',
           []),
          ('C10', 'test_msg_recoverydevice_cipher', 'test_nopin_nopassphrase',
           'Cipher recovery (no PIN)',
-          'Recovery via scrambled keyboard on OLED. The letter grid is randomized per-character, '
-          'so even a compromised host cannot determine which letters the user selected. After all '
-          'words are entered, device verifies BIP-39 checksum and reconstructs the seed.',
+          'The test enters the backup through the character mapping on the display and checks the '
+          'recovered words and wallet settings.',
           ['Cipher grid on OLED']),
          ('C11', 'test_msg_recoverydevice_cipher', 'test_pin_passphrase',
           'Cipher recovery with PIN + passphrase',
@@ -868,30 +706,33 @@ SECTIONS = [
           ['Cipher + PIN entry']),
          ('C12', 'test_msg_recoverydevice_cipher', 'test_character_fail',
           'Invalid character rejection',
-          'Verifies the cipher entry rejects characters that cannot form any BIP-39 word prefix.',
+          'The test sends a digit during character entry and checks that recovery returns a '
+          'failure.',
           []),
          ('C13', 'test_msg_recoverydevice_cipher', 'test_backspace',
           'Backspace during cipher entry',
           'User can correct mistakes during word entry without restarting recovery.',
           []),
          ('C14', 'test_msg_recoverydevice_cipher', 'test_reset_and_recover',
-          'Full reset then recover cycle',
-          'End-to-end test: generate seed -> write down words -> wipe -> recover from words -> '
-          'verify same addresses are derived. Proves the backup/restore cycle works.',
+          'Compare the words after recovery',
+          'The test records the backup, wipes the emulator and recovers the wallet. It compares the '
+          'recovered words with the original backup. Address continuity requires a separate '
+          'comparison.',
           []),
          ('C15', 'test_msg_recoverydevice_cipher', 'test_wrong_number_of_words',
-          'Wrong word count rejected',
-          'BIP-39 only allows 12, 18, or 24 words. Other counts are rejected immediately.',
+          'Refuse incomplete recovery',
+          'For a 12-word recovery, the test finishes after each possible count from zero through '
+          '12. Only the complete 12-word phrase succeeds.',
           []),
          ('C16', 'test_msg_recoverydevice_cipher_dryrun', 'test_correct_same',
           'Dry-run recovery matches',
-          'User can verify their backup without wiping the device. Dry-run recovers the seed '
-          'in memory and compares to the active seed. If they match, user knows their backup is valid.',
+          'The user enters backup words without wiping the wallet. The test checks that a matching '
+          'backup succeeds.',
           []),
          ('C17', 'test_msg_recoverydevice_cipher_dryrun', 'test_correct_notsame',
           'Dry-run detects wrong backup',
-          'If the entered words produce a different seed, the device warns the user. This catches '
-          'transcription errors in the backup before an emergency.',
+          'The test enters valid backup words for a different wallet and checks that the device '
+          'reports a mismatch.',
           []),
          ('C18', 'test_msg_recoverydevice_cipher_dryrun', 'test_incorrect',
           'Dry-run rejects bad entry',
@@ -899,8 +740,8 @@ SECTIONS = [
           []),
          ('C19', 'test_msg_changepin', 'test_set_pin',
           'Set new PIN',
-          'Transitions from no-PIN to PIN-protected. The randomized 3x3 grid prevents screen '
-          'recording attacks - the attacker sees button presses but not which digit they map to.',
+          'The test sets a PIN on an unprotected wallet. The user enters positions from the '
+          'randomized grid shown on the device.',
           ['PIN entry grid']),
          ('C20', 'test_msg_changepin', 'test_change_pin',
           'Change existing PIN',
@@ -908,17 +749,20 @@ SECTIONS = [
           []),
          ('C21', 'test_msg_changepin', 'test_remove_pin',
           'Remove PIN protection',
-          'User can disable PIN if physical security is sufficient. Requires current PIN to remove.',
+          'The test confirms the removal request, enters the current PIN and checks that PIN '
+          'protection is off. In 7.17, removal also clears the duress PIN (wipe code) and failed '
+          'PIN limit. The same warning should appear for every combination of settings. This test '
+          'checks the request order and PIN state only.',
           []),
          ('C22', 'test_msg_applysettings', 'test_apply_settings',
-          'Change label and language',
-          'Device label appears on OLED during confirmation screens. Helps identify devices when '
-          'a user has multiple KeepKeys.',
+          'Change the device label',
+          'The test confirms the request, enters the PIN and checks that the returned device '
+          'features contain the new label.',
           ['Label change confirm']),
          ('C23', 'test_msg_applysettings', 'test_apply_settings_passphrase',
           'Toggle passphrase protection',
-          'Enables/disables BIP-39 passphrase. When enabled, every operation prompts for a '
-          'passphrase. Different passphrases derive completely different wallets from the same seed.',
+          'The test changes the passphrase setting. Different BIP-39 passphrases select different '
+          'wallets derived from the same backup.',
           ['Passphrase enable']),
          ('C24', 'test_msg_clearsession', 'test_clearsession',
           'Clear session state',
@@ -934,12 +778,10 @@ SECTIONS = [
           'or information leaks. Verifies input sanitization.',
           []),
          ('C27', 'test_msg_getentropy', 'test_entropy',
-          'Hardware RNG audit budget and lock policy',
-          'Proves a fresh initialized, PIN-protected, locked device still requires confirmation; '
-          'then proves an uninitialized device returns exactly 8 x 8192 bytes (64 KiB) without a '
-          'press, with exact lengths, unique blocks, and conservative catastrophic-failure health '
-          'checks. The next request must restore confirmation. These checks detect a stuck or '
-          'grossly biased source; they are not a statistical certification of the hardware RNG.',
+          'Entropy requests and approval limits',
+          'The test checks confirmation while the wallet is locked. After a wipe it samples 64 '
+          'blocks of 1,024 bytes, checks for repeated blocks and large imbalances, and checks when '
+          'approval is required again. An emulator run cannot qualify the physical random source.',
           []),
          ('C28', 'test_msg_cipherkeyvalue', 'test_encrypt',
           'Symmetric key encryption',
@@ -1009,20 +851,14 @@ SECTIONS = [
      ]),
 
     ('K', 'Seed Generation Hardening (7.15.0+)', '7.15.0',
-     'The 7.15 changes to how a seed comes into existence: user-supplied dice entropy folded in '
-     'on-device, and the PIN key-derivation rewrap. These ran green from the first 7.15 RC but '
-     'appeared nowhere in this report, because the catalog could not reference native firmware '
-     'unit tests at all and nobody had catalogued the two new pyk cases. Absent evidence read as '
-     'absent coverage during an RC audit, which is exactly the failure this section exists to '
-     'prevent.',
+     'The tests distinguish dice-only generation from mixing dice rolls with device randomness. '
+     'They also check recovery from an interrupted setup and the ability to unlock older storage '
+     'with the original PIN.',
      [
-         'DICE: user rolls a d6 on-device; short press advances 1-6, long press commits, undo backs out.',
-         'The roll string is hashed and the digest confirmed on the OLED before it is mixed in.',
-         'MIX: int_entropy = SHA256(int_entropy || rolls), folded in BEFORE the host EntropyRequest,',
-         'so the device commits to its own contribution first and the host cannot choose the seed.',
-         'ABORT: any aborted reset must disarm EntropyAck, or a later host EntropyAck would derive',
-         'a seed from sha256(0*32 || host_bytes) -- entirely host-chosen. That is K2.',
-         'PIN KDF: a v16 storage blob must still unlock and then rewrap to v19, or the upgrade bricks.',
+         'Dice-only derives the backup from the recorded rolls.',
+         'Mixed mode combines a device draw with a separate digest of the rolls.',
+         'The native tests compare the derivation against reference values.',
+         'Storage tests check PIN handling under the key derivation enabled for the build.',
      ],
      [
          ('K1', 'test_msg_resetdevice', 'test_reset_device_dice_mixed_is_verifiable',
@@ -1130,26 +966,20 @@ SECTIONS = [
           'distribution of the rest.',
           []),
          ('K8', 'Storage', 'PinKdfRewrapsToActiveVersionAfterCorrectPin',
-          'Correct PIN unlocks and rewraps to the ACTIVE KDF',
-          'The migration path for the hardened PIN KDF: an existing device must still unlock with '
-          'its current PIN, and any rewrap must target whatever KDF the build actually has '
-          'enabled. Renamed from PinKdfV16RewrapsToV19AfterCorrectPin because it is no longer '
-          'v19-specific -- the test now asserts BOTH sides of the STORAGE_PIN_KDF_V19 gate, so it '
-          'is meaningful in the shipping build where v19 is off. If this regressed, every '
-          'upgrading device would be locked out of its own seed.',
+          'Unlock with the original PIN',
+          'The test checks whether the active key derivation requires a new wrapping of the storage '
+          'key after the correct PIN is entered. This setting is independent of the storage version '
+          'number.',
           []),
          ('K8b', 'Storage', 'PinUnlocksAfterRebootUnderV17',
-          'The PIN still opens the wallet after a reboot',
-          'The whole round trip in device order: create, set a PIN, serialize the V17 record as '
-          'storage_commit() does, reload into fresh state as a boot would, unlock, decrypt. Every '
-          'other storage test stays in RAM, and the wallet lockout this guards against lived '
-          'exactly on the serialize/reboot boundary -- a wrap the persisted record could not '
-          'describe, so the next boot derived the wrong KDF and every PIN failed.',
+          'Unlock a simulated V17 record',
+          'The test writes a V17 record, reloads it into fresh state and exercises migration. It '
+          'checks a wrong PIN, the original PIN, and recovery of the encrypted wallet data.',
           []),
          ('K9', 'Storage', 'PinKdfV2FlagIsVersionedInV19',
-          'KDF version flag is recorded in v19',
-          'The new KDF is marked in the storage version band, so firmware can tell which derivation '
-          'a blob was written with instead of guessing.',
+          'Check the V19 key derivation flag',
+          'The V19 serializer and reader preserve a test flag that the V20 reader ignores. This '
+          'isolated format check does not imply support for opening a retired V19 wallet at boot.',
           []),
          ('K10', 'Storage', 'StorageUpgrade_Normal',
           'Normal storage upgrade path',
@@ -1163,14 +993,14 @@ SECTIONS = [
      ]),
 
     ('B', 'Bitcoin', '7.0.0',
-     'Bitcoin is the primary chain and most extensively tested. Covers legacy P2PKH, P2SH-wrapped '
-     'SegWit, native SegWit (bech32), and Taproot (P2TR). Transaction signing validates that the '
-     'device correctly displays every output address and amount, calculates fees, detects change '
-     'outputs, and resists output substitution attacks. Also covers UTXO forks sharing BTC signing code.',
+     'The Bitcoin tests cover legacy, SegWit and Taproot addresses and transactions. A recognized '
+     'change output can return funds to the wallet without a separate prompt. Some tests exercise '
+     'other networks that share Bitcoin signing code.',
      [
-         'ADDRESS: Derive key from BIP-32 path -> display on OLED with QR code -> user verifies against host',
-         'SIGN TX: Device shows each output (full address + amount) -> shows fee -> user confirms -> signs',
-         'MESSAGE: Show text on OLED -> user confirms -> signs with address-specific key (EIP-191 equivalent)',
+         'Check the receiving address on the device.',
+         'Review the payment and fee. B10 includes a separate change output.',
+         'In Full 7.17, Groestlcoin address derivation and signing are retired.',
+         'B33 is a historical signing example. A skip there gives no evidence of refusal.',
      ],
      [
          ('B1', 'test_msg_getaddress', 'test_btc',
@@ -1319,7 +1149,9 @@ SECTIONS = [
          ('B32', 'test_msg_signtx_dash', 'test_send_dash',
           'Sign Dash transaction', 'Dash special transaction types (InstantSend-compatible).', []),
          ('B33', 'test_msg_signtx_grs', 'test_one_one_fee',
-          'Sign Groestlcoin tx', 'GRS uses Groestl hash instead of SHA-256d for tx hashing.', []),
+          'Historical Groestlcoin signing',
+          'This signing case requires Groestlcoin support. On Full 7.17, test_grs_removed '
+          'separately checks refusal of address requests for Groestlcoin and GRS Testnet.', []),
          # Zcash transparent signing moved to its own section Y (Zcash Transparent).
      ]),
 
@@ -1661,8 +1493,11 @@ SECTIONS = [
     # Tests remain in python-keepkey but excluded from report.
 
     ('O', 'Native EOS retirement', '7.0.0',
-     'Alpha firmware retires native EOS. Historical devices advertising EOS retain their signing tests.',
-     ['Coin table omits EOS and the device refuses its public-key, signing, and continuation commands.'],
+     'Full 7.17 removes native EOS public-key export and signing. This entry checks refusal on '
+     'builds that have retired EOS.',
+     [
+         'The test checks the coin table and the public-key, signing and continuation requests.',
+     ],
      [
          ('O1', 'test_msg_eos_getpublickey', 'test_retired_eos_commands_are_refused',
           'Retired EOS wire commands', 'Each native EOS request receives an unexpected-message failure.', []),
@@ -1685,32 +1520,21 @@ SECTIONS = [
 
     # ===== 7.15.0 NEW FEATURES =====
     ('V', 'EVM Clear-Signing', '7.15.0',
-     'The purpose of clear-signing: instead of blind-signing an opaque hash, the device screen '
-     'answers WHO / WHAT / WHY before the user approves. WHO = the validated contract address '
-     '(full, never truncated) + attested protocol name. WHAT = the decoded method and its typed '
-     'arguments in human terms (recipient address, "amount: 10.5 DAI" — not raw wei). WHY it can '
-     'be trusted = a signer whose key the device trusts attested that this exact description '
-     'matches this exact transaction, and the signature is REFUSED unless the signed digest '
-     'equals the metadata\'s committed tx hash (fail-closed, replay-proof). '
-     'NEW (phase 1): there is NO built-in "KeepKey says this is safe" key — every signer is loaded '
-     'at runtime (LoadClearsignSigner, user-confirmed, RAM-only) and EVERY tx it describes is '
-     'preceded by a warning naming the signer alias + fingerprint ("NOT verified by KeepKey"). '
-     'The built-in warning-free path returns once the signer infra is hardened. '
-     'The V9 flow below shows the full ordered review of a REAL Aave V3 supply() tx: the actual '
-     'calldata (selector 0x617ba037 + asset + amount + onBehalfOf + referralCode, 132 bytes) is '
-     'signed, and the metadata decodes it to protocol=Aave V3, asset=DAI, amount=10.5 DAI.',
+     'Review depends on who supplied the transaction description. A signer loaded for the session '
+     'adds context while ordinary review stays in place. In Full 7.17, a matching description '
+     'verified under an authorized key can replace the raw fields it covers.',
      [
-         'LOAD SIGNER: LoadClearsignSigner -> on-device confirm (alias + fingerprint) -> RAM slot',
-         'WHO:  warning (signer alias) + Contract: 0x… (full address) + protocol name',
-         'WHAT: Call: <method> + each decoded arg (ADDRESS / TOKEN_AMOUNT "10.5 DAI" / STRING)',
-         'WHY:  signature refused unless signed digest == metadata tx_hash (replay-proof)',
-         'BLIND SIGN: No metadata + AdvancedMode off -> unknown contract data hard-rejected',
+         'The device checks the description against the transaction being signed.',
+         'A session signer requires approval and is identified during review. See F.',
+         'User-approved contacts identify an address separately. See AB.',
+         'The Safe execTransaction example uses empty inner data. See SAFE for inner calls.',
      ],
      [
          ('V1', 'test_msg_ethereum_clear_signing', 'test_valid_metadata_returns_verified',
           'Valid metadata accepted',
-          'Correctly signed metadata blob from a loaded signer is accepted. Device shows the '
-          'clearsign warning (signer alias + fingerprint) then the decoded method + contract. No screen: this asserts the VERIFIED classification on the wire, before any render.',
+          'The test loads a signer and checks that correctly signed metadata receives the VERIFIED '
+          'classification. The result is a protocol response. This case stops before transaction '
+          'review.',
           []),
          ('V2', 'test_msg_ethereum_clear_signing', 'test_wrong_key_returns_malformed',
           'Wrong signing key rejected', 'Metadata signed with wrong key is rejected as malformed.', []),
@@ -1750,14 +1574,10 @@ SECTIONS = [
           'Blind-sign policy gating covered in 7.15.0+.',
           []),
          ('V9', 'test_msg_ethereum_clear_signing', 'test_binding_happy_path_signs_and_recovers',
-          'Full who/what/why review of a real Aave V3 supply()',
-          'TX: to=0x7d27..c7a9 (Aave V3 Pool), data=0x617ba037 + asset(DAI) + amount(10.5e18) + '
-          'onBehalfOf(0xd8dA..6045) + referralCode(0), chainId 1. METADATA decodes it to '
-          'protocol="Aave V3", asset=0x6B17..1d0F, amount=10.5 DAI, onBehalfOf=0xd8dA..6045, '
-          'bound to the exact sighash. The OLED screens below are the full ordered review the '
-          'user sees: warning -> Call: supply -> Contract -> protocol -> asset -> amount (10.5 '
-          'DAI, decimal-scaled, NOT wei) -> onBehalfOf -> tx confirm. The signature then recovers '
-          'to the device signer over THIS tx digest, proving the metadata was bound to this tx.',
+          'Review an Aave V3 supply request',
+          'The example describes a 10.5 DAI supply call. The test signs the transaction and '
+          'recovers its signer from the transaction digest. F1 compares the ordinary screens before '
+          'and after the session description is added.',
           ['warning', 'Call: supply', 'Contract', 'protocol: Aave V3', 'asset', 'amount: 10.5 DAI',
            'onBehalfOf', 'tx confirm']),
          ('V10', 'test_msg_ethereum_clear_signing', 'test_replay_rejected_when_digest_differs',
@@ -1776,9 +1596,8 @@ SECTIONS = [
           'signed with the stale metadata.',
           []),
          ('V13', 'test_msg_ethereum_clear_signing', 'test_load_required_before_verify',
-          'No built-in key: load required (phase 1)',
-          'On a fresh device a valid metadata blob is MALFORMED until a signer is loaded. Proves '
-          'there is no hardcoded warning-free trust path in phase 1.',
+          'An unloaded session signer cannot verify metadata',
+          'This case checks the empty session slot. It expects MALFORMED before a signer is loaded.',
           []),
          ('V14', 'test_msg_ethereum_clear_signing', 'test_load_signer_cancel_refuses',
           'Load signer requires on-device consent',
@@ -1831,7 +1650,23 @@ SECTIONS = [
           'A contract-clear-sign handler must not confirm only the first chunk while signing '
           'unshown streamed bytes after it.',
           []),
-     ] + _V_CATALOG_TESTS + [
+     ] + [
+         (tid, module, method, title, {
+             'test_clearsign_safe_exectransaction': (
+                 'The Safe execTransaction example uses CALL with zero value and empty '
+                 'inner data. The test signs the outer transaction with a session '
+                 'description. See SAFE for a populated inner transfer.'),
+             'test_clearsign_erc4337_entrypoint_v0_7_handleops': (
+                 'The ERC-4337 handleOps example contains one UserOperation with empty '
+                 'inner callData. The description names the sender, nonce and beneficiary. '
+                 'Review of a populated inner call requires separate evidence.'),
+             'test_clearsign_erc20_approve_unlimited': (
+                 'On builds with unlimited approval review, the device warns about '
+                 'unlimited spending and signs after approval. The test checks refusal '
+                 'on older builds without that capability.'),
+         }.get(method, context), screens)
+         for tid, module, method, title, context, screens in _V_CATALOG_TESTS
+     ] + [
          ('V%d' % (17 + len(_V_CATALOG_TESTS)),
           'test_msg_ethereum_clear_signing', 'test_clearsign_batch_all_payloads',
           'Batch: sign + device-validate the whole catalog',
@@ -1909,22 +1744,14 @@ SECTIONS = [
      ]),
 
     ('G', 'Hive', '7.15.0',
-     'NEW: Hive (Graphene) support with SLIP-0048 role derivation. Four role keys per account '
-     '(owner, active, posting, memo), each an STM-prefixed secp256k1 key. Signs Graphene '
-     'transactions — transfer, the account-create / account-update authority operations '
-     'Pioneer uses to onboard sponsored accounts, and parsed generic operations '
-     '(vote, comment, custom_json). HiveSignMessage / Keychain signBuffer is not exposed '
-     'by the selected 7.15 release; its catalog cases remain skipped rather than proving '
-     'message-signing support. Every transaction signature '
-     'recovers to the role key it was signed under, each serialized field is bound at its byte '
-     'position, and every user-controlled string is paged IN FULL on the OLED (72-char ASCII '
-     'pages; non-ASCII shown as complete hex).',
+     'Hive uses distinct owner, active, posting and memo keys. The transaction cases cover '
+     'transfers, account authorities and selected Graphene operations. On builds with '
+     'HiveSignMessage, G11 through G18 separately exercise message signing and refusal.',
      [
-         'KEYS: SLIP-0048 m/48\'/13\'/role\'/0\'/account\' -> STM-prefixed pubkey per role',
-         'SIGN TX: Graphene serialize -> per-op confirm (amount + recipient + full memo pages) -> ECDSA sign',
-         'ACCOUNT CREATE: attest 4 role authorities + new-account name -> owner-key signature',
-         'SIGN MESSAGE: unavailable in this 7.15 release; skipped message cases are not support evidence',
-         'SIGN OPS: device re-parses the Graphene bytes; unrecognized ops are refused (no blind-sign)',
+         'Transactions use the role authorized for each operation.',
+         'The message cases check signatures for posting, active and memo keys.',
+         'They also cover owner-key refusal, invalid paths, binary input and message size.',
+         'A skipped message case gives no evidence about support on that build.',
      ],
      [
          ('G1', 'test_msg_hive', 'test_hive_get_public_key_active',
@@ -1981,10 +1808,9 @@ SECTIONS = [
           'funds.',
           []),
          ('G11', 'test_msg_hive', 'test_hive_sign_message_posting',
-          'Sign Hive message (dApp login)',
-          'Keychain signBuffer contract: signature over SHA256(raw message bytes) with the '
-          'posting key. The device names the signing role and pages the full message text. The '
-          'signature recovers to the posting key — exactly what a Hive dApp verifies for login.',
+          'Sign a Hive login challenge',
+          'The test checks that the returned public key and the key recovered from the challenge '
+          'signature both match the posting key for the requested path.',
           ['Signing-role screen', 'Message text']),
          ('G12', 'test_msg_hive', 'test_hive_sign_message_all_roles',
           'Message signing across roles',
@@ -1992,26 +1818,23 @@ SECTIONS = [
           'recovers to that role\'s distinct key.',
           ['Role + message screens']),
          ('G13', 'test_msg_hive', 'test_hive_sign_message_long_printable_ok',
-          'Long message paged in full',
-          'Printable text over the display budget routes through 72-char pages — never '
-          'silently truncated — and the signature covers every byte.',
+          'Sign a long printable message',
+          'The test recovers the posting key from the signature over all 300 bytes of printable '
+          'text. Reviewing the page contents requires the captured screens.',
           ['Message pages']),
          ('G14', 'test_msg_hive', 'test_hive_sign_message_max_length_ok',
-          'Max-length (1024 B) message',
-          'A message of exactly 1024 bytes (the proto cap) pages and signs.',
+          'Sign a 1,024-byte message',
+          'The test checks that a signature over the maximum length of printable text recovers the '
+          'posting key.',
           ['1024-byte message paged']),
          ('G15', 'test_msg_hive', 'test_hive_sign_message_nonprintable_bytes',
-          'SECURITY: binary messages refused (oracle fix)',
-          'A binary "message" equal to chain_id || serialized_tx would hash to a valid '
-          'TRANSACTION signature on any fork chain — an active-key fund-theft oracle. The '
-          'printable-ASCII whitelist refuses every binary buffer, making signable messages '
-          'provably disjoint from all transaction preimages. Rejection is pre-UI (no frame); '
-          'the proof is the "printable" device error.',
+          'Refuse nonprintable messages',
+          'The test sends nonprintable inputs to HiveSignMessage and checks the refusal returned by '
+          'the device.',
           []),
          ('G16', 'test_msg_hive', 'test_hive_sign_message_rejects_chain_id_prefix',
           'Chain-id-prefixed message refused',
-          'Belt-and-suspenders subset of G15: a message starting with the Hive mainnet chain '
-          'id is refused outright.',
+          'A message that starts with the Hive mainnet chain identifier must be refused.',
           []),
          ('G17', 'test_msg_hive', 'test_hive_sign_message_rejects_oversize',
           'Oversize message refused',
@@ -2325,21 +2148,10 @@ SECTIONS = [
          # schema and SDICE token definition the deployed ClearSign Worker signs.
          ('S30', 'test_msg_solana_schema_v2',
           'test_certified_soltoshi_join_reviews_every_screen',
-          'Certified SoltoshiDICE join: every value on screen, AdvancedMode OFF',
-          'The real dapp transaction (legacy, no lookup tables), re-keyed so its fee payer '
-          'is this device. A 501-scope ClearSign root certificate authorizes the Vault '
-          'delegate that signed the join\'s schema and a KeepKeySolanaTokenDef/2 definition '
-          'of SDICE; neither signature covers a transaction. The certificate is issued by '
-          'the alpha root, which every 7.16+ build embeds, so a build that refuses it fails '
-          'rather than skips; production gets its own root after the 7.15 re-release. The '
-          'test reads the text of all 13 screens of the certified review (SRS-7.16 '
-          '§3.7) in order: the summary (SoltoshiDICE / Blackjack join), Limits with '
-          'the 0.002 SOL sent to the full session key, Limits with the network-fee '
-          'bound, then every value: Round 86, Revision 980, Seat 1, Buy-in, Session '
-          'key, Expires in 1 h, Allowance and Max wager as 1000.000000 SDICE with the '
-          'full mint, then "Described by KeepKey Vault A9531B9D / certified by '
-          'KeepKey" and the sign prompt. It then verifies the ed25519 signature over '
-          'the message.',
+          'Certified SoltoshiDICE join with AdvancedMode off',
+          'This test checks the ordered review of a Blackjack join using signed definitions. It '
+          'compares all 13 screens, including the selected seat between the revision and buy-in, '
+          'and verifies the Ed25519 signature over the message. It exercises the schema v2 suite.',
           ['Summary: SoltoshiDICE Blackjack join',
            'Limits: also sends 0.002 SOL to session key', 'Limits: network fee bound',
            'Round 86', 'Revision 980', 'Seat 1', 'Buy-in 1000 SDICE + mint',
@@ -2368,14 +2180,56 @@ SECTIONS = [
           'and never adds the Blind Sign screen: the certificate, not the policy, decides '
           'how the transaction is shown.',
           []),
+         ('S34', 'test_msg_solana_two_step', 'test_legacy_transfer',
+          'Review a SOL transfer before refreshing its blockhash',
+          'The signer and the recipient of 1.000000001 SOL appear during review. '
+          'A final hold signs the refreshed legacy message. The signature fails '
+          'verification against the original message and a repeated Finish is refused.',
+          ['Transfer from', 'Send 1.000000001 SOL to recipient',
+           'Sign reviewed Solana transaction?']),
+         ('S35', 'test_msg_solana_two_step', 'test_v0_transfer',
+          'Review a version 0 SOL transfer in two steps',
+          'A v0 message with static accounts shows the same signer and amount. '
+          'The Ed25519 signature verifies only for the refreshed message.',
+          ['Transfer from', 'Send 1.000000001 SOL to recipient',
+           'Sign reviewed Solana transaction?']),
+         ('S36', 'test_msg_solana_two_step', 'test_certified_relay_deposit',
+          'Refresh a certified Relay deposit with AdvancedMode off',
+          'Review includes the network fee bound, 0.996374000 SOL, the vault '
+          'and the certificate attribution. A final hold returns '
+          'a signature for the refreshed deposit.',
+          ['Relay Bridge', 'Network fee', 'Amount', 'Order 1/2', 'Order 2/2',
+           'Vault', 'Certificate', 'Sign reviewed Solana transaction?']),
+         ('S37', 'test_msg_solana_two_step', 'test_decline_then_review_again',
+          'Decline either step and start a fresh review',
+          'Declining the review or the final signature cancels the operation. '
+          'A retry shows identical review screens and uses a new challenge.',
+          []),
+         ('S38', 'test_msg_solana_two_step', 'test_unchanged_blockhash_consumes_review',
+          'Finish requires a new blockhash',
+          'Reusing the initial blockhash consumes the challenge. A later refresh '
+          'with the same challenge is also refused.',
+          []),
+         ('S39', 'test_msg_solana_two_step', 'test_changed_amount_consumes_review',
+          'The refreshed transfer must keep the reviewed amount',
+          'Changing the transfer by one lamport during refresh is refused before '
+          'confirmation and consumes the challenge.',
+          []),
+         ('S40', 'test_msg_solana_two_step', 'test_feature_poll_cancels_review',
+          'A feature poll ends the pending review',
+          'GetFeatures between review and refresh invalidates the challenge. '
+          'Finish then fails without a signing prompt.',
+          []),
      ]),
 
     ('T', 'TRON', '7.14.0',
-     'NEW: TRON with secp256k1 signing, base58 addresses. Blind-sign via raw_data. '
-     'Structured reconstruct-then-sign and TRC-20 clear-signing deferred to a future release.',
+     'Full 7.17 recognizes supported TRON transfers and approvals. Separate TRC-20 tests check a '
+     'known USDT transfer and a warning for an unknown contract. The raw TRC-10 example below uses '
+     'blind signing.',
      [
-         'ADDRESS: m/44\'/195\'/0\'/0/0 -> full 34-char base58 TRON address',
-         'BLIND-SIGN: Raw protobuf data -> hash + sign',
+         'For the known transfer, the device shows 1.5 USDT and the recipient, then the fee limit.',
+         'For an unknown token, the warning precedes the contract, recipient and base units.',
+         'T6 through T9 cover USDT approvals, staking and witness votes on 7.17.',
      ],
      [
          ('T1', 'test_msg_tron_getaddress', 'test_tron_get_address',
@@ -2387,7 +2241,10 @@ SECTIONS = [
          ('T3b', 'test_msg_tron_getaddress', 'test_tron_show_address',
           'Show address on OLED', 'Full 34-char Base58Check TRON address with QR code.', ['TRON QR + 34-char address']),
          ('T4', 'test_msg_tron_signtx', 'test_tron_sign_transfer_legacy_raw_data',
-          'Sign TRX blind (raw_data)', 'Raw protobuf data triggers blind sign path. Shows amount + address if provided.', ['TRON blind sign']),
+          'Blind signing for a raw TRC-10 request',
+          'The test enables AdvancedMode and sends a serialized TRC-10 transfer. It checks for '
+          'a 65-byte signature. That check cannot establish that a payment amount or recipient '
+          'was verified.', ['TRON blind sign']),
          ('T5', 'test_msg_tron_signtx', 'test_tron_sign_missing_fields_rejected',
           'Missing fields rejected', 'Incomplete transaction data is refused.', []),
          ('T6', 'test_msg_tron_signtx', 'test_tron_usdt_unlimited_approve_names_spender',
@@ -2412,13 +2269,13 @@ SECTIONS = [
      ]),
 
     ('N', 'TON', '7.14.0',
-     'NEW: TON v4r2 wallet contracts. Ed25519 signing with structured field display. '
-     'Blind-sign for raw transactions. Memo/comment support. '
-     'Full clear-sign with cell tree reconstruction deferred to a future release.',
+     'Full 7.17 can verify a supported WalletV4R2 transfer by rebuilding the signing cell and '
+     'checking its 32-byte hash. Separate tests verify a transfer and reject a changed amount, a '
+     'changed recipient and a missing sequence number.',
      [
-         'ADDRESS: m/44\'/607\'/0\' -> full 48-char base64url TON address',
-         'STRUCTURED: Amount + address + memo shown as display context -> sign',
-         'BLIND-SIGN: Raw tx without structured fields -> "BLIND SIGNATURE" warning',
+         'The verified example checks transfer details on screen and the Ed25519 signature.',
+         'N4 through N6 use 64-byte raw inputs with AdvancedMode enabled.',
+         'These blind examples check the signature response only. Supplied details are unverified.',
      ],
      [
          ('N1', 'test_msg_ton_getaddress', 'test_ton_get_address',
@@ -2430,21 +2287,28 @@ SECTIONS = [
          ('N3', 'test_msg_ton_getaddress', 'test_ton_address_format',
           'Address format validation', 'Bounceable/non-bounceable format check.', []),
          ('N4', 'test_msg_ton_signtx', 'test_ton_sign_structured',
-          'Sign TON transfer', 'Structured fields shown as display context. Blind-sign with amount + address.', ['TON Transfer']),
+          'Blind request with transfer fields',
+          'The request includes an amount and destination alongside 64 raw bytes. The test '
+          'checks for a nonzero 64-byte signature. It makes no assertion about display of the '
+          'supplied fields.', ['TON blind signing']),
          ('N5', 'test_msg_ton_signtx', 'test_ton_sign_with_memo',
-          'Sign TON with memo', 'Memo/comment displayed before signing.', ['Memo display']),
+          'Blind request with a memo',
+          'The request includes a memo alongside 64 raw bytes. The test checks the signature '
+          'length only. It does not establish that the device displayed or verified the memo.', ['TON blind signing']),
          ('N6', 'test_msg_ton_signtx', 'test_ton_sign_legacy_raw_tx',
-          'Sign TON blind', 'Raw tx without structured fields triggers blind sign.', ['Blind warning']),
+          'Blind request with raw bytes only',
+          'The test submits 64 raw bytes without transfer fields and checks that the returned '
+          'signature is 64 bytes long.', ['Blind warning']),
          ('N7', 'test_msg_ton_signtx', 'test_ton_sign_missing_fields_rejected',
-          'Missing fields rejected', 'Incomplete data refused.', []),
+          'Missing fields rejected',
+          'The test sends a destination without the required transaction bytes and expects '
+          'refusal.', []),
      ]),
 
     ('Y', 'Zcash Transparent', '7.0.0',
-     'Transparent t-address Zcash (send/receive) over the generic Bitcoin UTXO signing path with '
-     'Overwinter/Sapling-v4 branch handling. This is the Zcash functionality that ships ENABLED on '
-     'the regular 7.15.0 build -- t1.../t3... addresses sign like Bitcoin (SECP256K1) with a '
-     'FeeOverThreshold guard. No shielded/Orchard engine is involved; contrast with section Z '
-     '(shielded), which also ships in the regular product and is stripped from bitcoin-only.',
+     'Transparent Zcash transfers use the Bitcoin-style signing path with Zcash network parameters. '
+     'These examples cover transparent outputs and fees. Section Z covers shielded transactions '
+     'separately.',
      [
          'INPUT: TxInputType over the Zcash coin (t-address, SECP256K1)',
          'METADATA: version_group_id + branch_id for the target upgrade',
@@ -2473,17 +2337,14 @@ SECTIONS = [
      ]),
 
     ('Z', 'Zcash Shielded (Orchard)', '7.14.0',
-     'Shielded Orchard (PCZT streaming, Full Viewing Key export, unified-address display with an '
-     'on-device ZIP-32 Sec 6.1 seed-fingerprint attestation) ships in the regular 7.15.0 product. '
-     'KK_ZCASH_PRIVACY is enabled for the regular build and disabled only for bitcoin-only. This '
-     'report covers device FVK/address behavior and the Python PCZT streaming contract. Mainnet '
-     'proof construction and the physical shield, deshield, and Orchard-to-Orchard matrix are '
-     'recorded separately in the RC18 release evidence.',
+     'The shielded Zcash tests cover viewing keys, unified addresses and partially created Zcash '
+     'transactions (PCZTs). These examples use a mixture of client simulations and firmware '
+     'requests. A firmware response from an emulator gives no evidence of physical device behavior.',
      [
-         'FVK: Derive ak, nk, rivk components via ZIP-32 Orchard path',
-         'ADDRESS: Device derives its own unified address + shows it; optional seed-fingerprint pin',
-         'PCZT: Stream header -> actions one at a time -> confirm each -> return signatures',
-         'HYBRID: Transparent inputs + Orchard outputs in same tx',
+         'Viewing key export and address display use a wallet seed fingerprint.',
+         'Z15 through Z21 check the Python client with scripted responses.',
+         'Z22 through Z26 exercise firmware review or checks for the selected shielded pool.',
+         'Z27 is a separate multisig input check outside the shielded transaction path.',
      ],
      [
          ('Z1', 'test_msg_zcash_orchard', 'test_fvk_reference_vectors',
@@ -2556,15 +2417,8 @@ SECTIONS = [
          ('Z17', 'test_msg_zcash_sign_pczt',
           'test_private_send_preserves_compact_real_spend_order',
           'Private send preserves real-spend signature order',
-          'Compact device signatures remain ordered by the real-spend actions when dummy actions '
-          'are interleaved. OFFLINE CONTRACT TEST -- like every test in test_msg_zcash_sign_pczt, '
-          'it drives a ScriptedTransport with canned responses and never reaches a device. It '
-          'proves the client builds and orders the messages correctly; it proves nothing about '
-          'firmware behaviour, and it can never produce an OLED frame. ZcashSignPCZT is not sent '
-          'to a device anywhere in THIS module. On-device shielded signing is covered '
-          'separately by test_msg_zcash_sign_pczt_device (see Z22), which drives a real '
-          'device and asserts the per-output confirm screens; this module proves only that '
-          'the client builds and orders the messages correctly.',
+          'The client sends a mixture of real and dummy actions to a scripted transport and checks '
+          'signature ordering for the real spends. Z22 exercises firmware review separately.',
           []),
          ('Z18', 'test_msg_zcash_sign_pczt',
           'test_missing_is_spend_is_rejected_before_device_call',
@@ -2589,89 +2443,71 @@ SECTIONS = [
           []),
          ('Z22', 'test_msg_zcash_sign_pczt_device',
           'test_shielded_output_review_is_two_screens',
-          'Shielded output review: amount, full address and memo (FIRMWARE)',
-          'The first test in this suite that sends ZcashSignPCZT to an actual device -- Z15-Z21 '
-          'above are offline contract tests against a scripted transport. Signs a shielded-only '
-          'transaction built from the firmware\'s own known-answer note vector, so the device '
-          'accepts its recomputed commitment. The current fixture requires three ConfirmOutput '
-          'screens: amount, full recipient address, then memo (non-text memo bytes are shown '
-          'by their SHA-256). Amount and address need separate screens: a unified address is '
-          '106 characters, three full body rows, and the body is '
-          'three rows total, so a single confirm holding the question, the address and the amount '
-          'renders 76 characters of address and silently drops the rest along with the amount. '
-          'That screen is the verification gate for Orchard output values -- total_amount on the '
-          'summary is a host-supplied prompt -- so the amount vanishing there is the whole trust '
-          'story. The earlier one-screen regression is historical; the current assertion '
-          'also includes the memo review. CI executes this device-facing path on the firmware '
-          'emulator, not physical hardware.',
+          'Review the amount, recipient and memo',
+          'The firmware test sends a shielded transaction built from a known note. It checks three '
+          'output confirmations in order, covering the amount, the complete recipient address and '
+          'the memo. In CI the emulator handles these requests.',
           ['Shielded amount review', 'Shielded recipient address', 'Shielded memo review']),
          ('Z23', 'test_msg_zcash_sign_pczt_device',
           'test_note_commitment_binds_the_recipient',
-          'Tampered recipient breaks the note commitment (ON DEVICE)',
-          'Flipping one bit of the recipient makes the device-recomputed cmx disagree with the '
-          'supplied commitment, and signing is refused. This is what stops a host displaying one '
-          'recipient while committing to another.',
+          'Reject a changed recipient',
+          'The note commitment no longer matches when the test changes one bit of the recipient. '
+          'Signing must fail.',
           []),
          ('Z24', 'test_msg_zcash_sign_pczt_device',
           'test_pool_selection_is_honoured',
-          'Orchard commitment rejected under the Ironwood pool (ON DEVICE)',
-          'The same note commits to a different value in each pool, so offering the Orchard '
-          'commitment while declaring Ironwood must be rejected. Passes trivially if the device '
-          'ignores shielded_pool, which is why it is paired with Z25.',
+          'Reject an Orchard commitment for Ironwood',
+          'A commitment created for the Orchard pool fails verification when the request selects '
+          'Ironwood. Z25 checks the corresponding valid input.',
           []),
          ('Z25', 'test_msg_zcash_sign_pczt_device',
           'test_ironwood_note_is_accepted',
-          'Ironwood commitment for the same note is accepted (ON DEVICE)',
-          'The positive half of Z24: identical inputs, Ironwood commitment, accepted. Together '
-          'they prove the pool branch is selected by shielded_pool rather than one path serving '
-          'both.',
+          'Accept an Ironwood commitment',
+          'With the same note and a matching Ironwood commitment, the request succeeds.',
           []),
          ('Z26', 'test_msg_zcash_sign_pczt_device',
           'test_ironwood_rejects_a_non_empty_orchard_bundle',
-          'v6 refuses an unverified Orchard bundle (ON DEVICE)',
-          'A v6 transaction streams and verifies only its Ironwood actions, so its Orchard '
-          'bundle must be the ZIP-244 empty-bundle digest. Any other value describes a bundle '
-          'the device never inspected but still commits to in the sighash it signs. That was '
-          'exploitable: point orchard_digest at a real bundle spending one of this seed '
-          'notes, reuse an approved action alpha so rk is byte-identical, and the single '
-          'RedPallas signature the device emits verifies in BOTH bundles.',
+          'Refuse an unexpected Orchard bundle',
+          'For a version 6 transaction with Ironwood actions, the test expects rejection when the '
+          'supplied Orchard digest describes a nonempty bundle.',
           []),
          ('Z27', 'test_multisig',
           'test_oversized_signature_is_rejected',
-          'Oversized multisig signature refused (ON DEVICE)',
-          'MultisigRedeemScriptType.signatures is declared max_size:73 but a DER ECDSA signature '
-          'is at most 72. The witness serializer appended the sighash byte AT signatures[i].size, '
-          'so 73 wrote one past the end of bytes[73] -- onto signatures[i+1].size for i < 14, '
-          'which can revive a slot the host left empty and change the witness stack after the '
-          'user reviewed it. A declared max_size is a decoder bound, not a runtime one.',
+          'Refuse an oversized multisig signature',
+          'This separate Bitcoin multisig test checks refusal of a signature above the accepted '
+          'length.',
           []),
      ]),
 
     ('D', 'BIP-85 Child Derivation', '7.14.0',
-     'NEW: Derives child BIP-39 mnemonic from master seed via HMAC-SHA512 (BIP-85). Display-only: '
-     'derived words appear on OLED, never transmitted over USB. Seed accessed in CONFIDENTIAL '
-     'buffer, memzero\'d after use.',
+     'BIP-85 derives a child backup from the master seed and a chosen index. The device displays '
+     'the words privately. The protocol tests check success or refusal. A separate native test '
+     'compares the child words with published vectors.',
      [
-         'DERIVE: word_count + language + index -> HMAC-SHA512 -> child entropy -> BIP-39 words',
-         'DISPLAY: Words shown on OLED only -> user writes down -> never sent to host',
+         'Fsm.Bip85DerivationMatchesPublishedVectors checks 12, 18 and 24 words at index 0.',
+         'D4 and D5 check request handling. The response contains no child words to compare.',
      ],
      [
          ('D1', 'test_msg_bip85', 'test_bip85_12word_flow',
           'Derive 12-word child',
-          'Derives 128 bits of child entropy -> 12-word BIP-39 mnemonic displayed on OLED. '
-          'The mnemonic pages are deliberately not captured: firmware answers DebugLink with an '
-          'empty state while a child mnemonic is on screen.',
+          'The test requests 12 words at index 0 and checks for success. Private backup pages are '
+          'intentionally excluded from the screen captures.',
           ['Derivation params']),
          ('D2', 'test_msg_bip85', 'test_bip85_24word_flow',
-          'Derive 24-word child', '256 bits -> 24 words.', []),
+          'Derive 24-word child',
+          'The test requests 24 words at index 0 and checks for success.', []),
          ('D3', 'test_msg_bip85', 'test_bip85_18word_flow',
-          'Derive 18-word child', '192 bits -> 18 words.', []),
+          'Derive 18-word child',
+          'The test requests 18 words at index 0 and checks for success.', []),
          ('D4', 'test_msg_bip85', 'test_bip85_different_indices_different_flows',
-          'Different indices', 'Index 0 and index 1 must produce completely different mnemonics.', []),
+          'Request two different indexes',
+          'The test requests 12 words at indexes 0 and 1 and checks that both requests succeed.', []),
          ('D5', 'test_msg_bip85', 'test_bip85_deterministic_flow',
-          'Deterministic', 'Same seed + same index always produces same child mnemonic.', []),
+          'Repeat the same request',
+          'The test requests 12 words at index 0 twice and checks that both requests succeed.', []),
          ('D6', 'test_msg_bip85', 'test_bip85_invalid_word_count',
-          'Invalid count rejected', 'Word counts other than 12/18/24 are refused.', []),
+          'Invalid count rejected',
+          'A request for 15 words must fail with an error identifying the word count.', []),
      ]),
     ('Q', 'Display Disclosure - What Is Shown Is What Is Signed', '7.14.2',
      'The single property behind every display/sign divergence found in the 7.14.2 audit: two '
@@ -2726,104 +2562,61 @@ SECTIONS = [
           'the user nothing. This asserts at least one non-blank screen is actually displayed.',
           ['Control message screen']),
      ]),
-    ('F', 'Clear-Sign Provider Context - Additive Invariant', '7.15.0',
-     'Clear-signing is annotation, not authority. A provider signer is loaded at runtime by the '
-     'host (LoadClearsignSigner: RAM-only, user-confirmed, dropped on reboot) and is NOT verified '
-     'by KeepKey, so its decoded who/what/why screens must be ADDED to the ordinary unverified '
-     'review, never substituted for it. A runtime schema that could suppress the amount screen, '
-     'the raw-calldata screen or the fee screen would be a screen-substitution oracle: a friendly '
-     '"supply 10.5 DAI to Aave" on the glass with arbitrary bytes under the signature. '
-     'lib/firmware/ethereum.c forces needs_confirm and data_needs_confirm back to TRUE whenever '
-     'the metadata came from a loaded signer; the else-branch that is allowed to suppress is '
-     'reserved for a future firmware-PINNED key and has no reachable input in this build. Every '
-     'test below proves this by MEASUREMENT rather than by model: it signs the same transaction '
-     'twice against the same device state, records the raw 2048-byte OLED framebuffer at every '
-     'ButtonRequest, and requires the no-metadata baseline frames to reappear byte-for-byte as the '
-     'tail of the clear-signed run. Adjacent sections cover "no metadata -> blind sign", replay '
-     'rejection and cancel-clears-metadata; none of them proves the raw review FOLLOWS a '
-     'SUCCESSFUL decode.',
+    ('F', 'Session descriptions and ordinary review', '7.15.0',
+     'The tests load a signer for the session and compare two reviews of the same Aave transaction. '
+     'The description can add screens. Every ordinary frame must remain in order at the end of the '
+     'review.',
      [
-         'ADDITIVE RULE: a runtime provider may ADD screens. It may never REMOVE one.',
-         '',
-         'Measured on the Aave V3 supply() fixture (132 bytes of real ABI calldata, AdvancedMode on):',
-         '- baseline, no metadata      : 3 screens - Send / Confirm Ethereum Data / Transaction',
-         '- v1 metadata VERIFIED       : 10 screens - Identity, "Call: supply", Contract, one screen',
-         '                               per attested argument (4), THEN the same 3 baseline screens',
-         '- v2 static schema VERIFIED  : 13 screens - 7 decoded, then the same 3 baseline screens',
-         '- signature fails to verify  : 3 screens - byte-identical to the baseline. The device does',
-         '                               NOT refuse, and shows NO partial decoded information.',
-         '',
-         'The tail comparison is a byte-for-byte framebuffer match, so it is immune to pagination and',
-         'to value-dependent rendering: whatever the baseline drew, the clear-signed run must draw.',
-         '',
-         'Phase 1 ships with every built-in verification slot zeroed, so a VERIFIED blob can only come',
-         'from a runtime-loaded signer and the suppression branch cannot be reached. F5 has an EMPTY',
-         'screenshot list on purpose: rejecting metadata draws nothing at all.',
+         'F1 and F2 compare the final display frames with the ordinary review byte for byte.',
+         'F3 checks the fallback when the supplied description fails verification.',
+         'F4 and F5 exercise the four session signer slots with and without a loaded key.',
+         'Separate authorized definitions can replace covered fields in Full 7.17.',
      ],
      [
          ('F1', 'test_msg_ethereum_clearsign_additive',
           'test_successful_decode_still_runs_the_raw_review',
-          'A successful decode adds screens, replaces none',
-          'The headline invariant. A runtime provider clear-signs a real Aave V3 supply() call, and '
-          'the decoded identity/method/contract/argument screens are followed by the SAME '
-          'amount, raw-calldata and fee screens the device draws with no metadata at all - proven by '
-          'signing the identical transaction twice and requiring the three baseline frames to '
-          'reappear byte-for-byte at the tail. The signature still recovers to this device over this '
-          'exact digest, so the screens shown were bound to the transaction signed.',
+          'Keep the ordinary review after decoding',
+          'After adding the session description, the test compares the final display frames with '
+          'the original approval sequence and checks the transaction signer.',
           ['Identity screen naming the loaded signer and its fingerprint',
            'Decoded argument screens (protocol / asset / amount / onBehalfOf)',
            'Raw contract data screen, unchanged from the baseline',
            'Fee screen']),
          ('F2', 'test_msg_ethereum_clearsign_additive',
           'test_v2_schema_decode_still_runs_the_raw_review',
-          'v2 static schema is additive too',
-          'v2 is where suppression would be most tempting: the blob attests a decode shape and no '
-          'tx_hash, so the reserved branch drops the raw review outright and keeps the amount screen '
-          'only if the schema moves value. For a runtime signer that branch is not taken. Decoded '
-          'against the Aave fixture rather than an ERC-20 transfer on purpose - a recognized token '
-          'contract has no raw-data screen in its own baseline, so it could not show that the raw '
-          'review survives.',
+          'Keep the ordinary review with a schema',
+          'The device decodes the Aave call using the supplied schema. The test compares the final '
+          'frames with the review of the same call without the schema.',
           ['Decoded screens with values read from the calldata being signed (amount: 10.5 DAI)',
            'Raw contract data screen, unchanged from the baseline',
            'Fee screen']),
          ('F3', 'test_msg_ethereum_clearsign_additive',
           'test_failed_signature_falls_back_to_the_unverified_review',
-          'A payload that fails to verify falls back, it does not refuse',
-          'One tampered byte inside the signed region makes the blob MALFORMED. The device must then '
-          'behave exactly as if no metadata had ever been sent: the ordinary unverified review, no '
-          'refusal, and no partial decoded information on the glass. The assertion is that the whole '
-          'signing run is frame-for-frame identical to the baseline - any decoded screen would be a '
-          'frame the baseline does not contain.',
+          'Fall back after a failed metadata check',
+          'The test changes one byte of the description. With AdvancedMode enabled, the review must '
+          'match the ordinary review of the same transaction, frame for frame.',
           ['Amount/recipient screen identical to the no-metadata baseline',
            'Raw contract data screen identical to the no-metadata baseline',
            'Fee screen identical to the no-metadata baseline']),
          ('F4', 'test_msg_ethereum_clearsign_additive',
           'test_no_runtime_slot_can_reach_the_suppression_branch',
-          'Every runtime key slot stays additive',
-          'The suppression branch is gated on a signer that is NOT runtime-loaded. All four key slots '
-          'are loaded at runtime and each in turn produces a VERIFIED decode that is still followed '
-          'by the complete baseline review, so no slot is a privileged one. A slot that suppressed '
-          'would surface here as a missing tail frame.',
+          'Check all four session signer slots',
+          'The test repeats the review with a signer loaded in each slot and compares the final '
+          'frames with the baseline.',
           ['Identity screen for each loaded slot',
            'Raw contract data screen after every slot\'s decode']),
          ('F5', 'test_msg_ethereum_clearsign_additive',
           'test_no_slot_verifies_without_a_runtime_load',
-          'No firmware-pinned signer exists to suppress anything',
-          'The complementary half. With no signer loaded, a correctly signed blob addressed to each '
-          'of the four slots comes back MALFORMED: this build carries no built-in verification key, '
-          'so the branch that may suppress the raw review has no reachable input. Sending metadata '
-          'draws no screen, so the empty screenshot list below is the assertion.',
+          'Reject metadata for an empty signer slot',
+          'With no session signer loaded, the device must classify the test description as '
+          'malformed for each of the four slots. This check applies to session keys only.',
           []),
      ]),
     ('AB', 'Certified Contacts - The User\'s Own Address Book', '7.15.0',
-     'A recipient address is forty characters that nobody reads twice. A label in the wallet '
-     'software helps, but the software is the thing a hardware wallet exists not to trust. With '
-     'certified contacts the user approves each contact on the device once - name, network and '
-     'full address - and the device signs a commitment to the list with a key derived from the '
-     'seed. Nothing is stored on the device. On a later send, the host hands back a proof for the '
-     'recipient, the device checks it against its own key, names the contact, and then shows the '
-     'full address as well. No server and no outside signer is involved, so this is not live '
-     'signing.',
+     'The owner reviews contact names, networks and addresses on the device. The host stores the '
+     'list and presents a proof with a later payment. A valid proof lets the device show the '
+     'approved name alongside the recipient address. Approving a contact gives no authority to '
+     'describe a contract call.',
      [
          'RULE: a name is shown only for an address the user approved on this device under that',
          'name, on that network, and the full address is always shown as well.',
@@ -2898,8 +2691,13 @@ SECTIONS = [
           []),
      ]),
     ('SAFE', 'Authenticated Safe typed calls', '7.17.0',
-     'Full firmware with authenticated Safe typed calls reviews the transfer inside a Safe owner approval.',
-     ['The signed EIP-712 digest covers the original Safe transaction.'],
+     'On builds with authenticated Safe typed calls, these tests check the transfer inside an owner '
+     'approval, refusal of missing metadata and refusal to label a delegatecall as an ordinary '
+     'transfer.',
+     [
+         'The EIP-712 digest covers the original Safe transaction.',
+         'These examples are separate from the nested Safe suite. Check its status independently.',
+     ],
      [
          ('SAFE1', 'test_msg_ethereum_erc7730_safe',
           'test_transfer_uses_signed_inner_metadata_and_signs_the_same_digest',
@@ -2911,15 +2709,25 @@ SECTIONS = [
           'Delegatecall refusal', 'The device refuses to describe a delegatecall as a normal transfer.', []),
      ]),
     ('XMR', 'Monero wallet', '7.15.0',
-     'Full firmware with the Monero signing capability derives addresses, exports a '
-     'view key with consent, synchronizes key images and signs RingCT transactions.',
-     ['The fixture checks use public test wallets. The stream tests scan both outputs.'],
+     'Sharing a Monero private view key lets the computer see incoming payments across networks and '
+     'subaddresses at the same wallet path. The key cannot spend funds. Each export requires a new '
+     'approval.',
+     [
+         'XMR2 checks the warning followed by the full selected address.',
+         'Separate tests check repeat requests and cancellation during export.',
+         'XMR4 and XMR5 scan both outputs using public test wallets.',
+         'Fresh transaction verification by Monero Core requires a separate verifier.',
+         'Check test_core_verifies_fresh_streamed_transactions for that result.',
+     ],
      [
          ('XMR1', 'test_msg_monero_getaddress', 'test_shows_the_full_address',
           'Monero receive addresses', 'The device displays the full primary and subaddresses.',
           ['Derivation and address']),
          ('XMR2', 'test_msg_monero_getwatchkey', 'test_consent_shows_warning_and_full_address',
-          'View-key export consent', 'The review describes incoming-payment visibility and shows the selected address.',
+          'Approve private view key export',
+          'The first confirmation identifies the network and warns about incoming-payment '
+          'visibility. The next displays the full selected address. The test checks the '
+          'warning, address and confirmation order.',
           ['Export warning', 'Selected address']),
          ('XMR3', 'test_msg_monero_key_image', 'test_key_images_match_monero_core',
           'Key-image sync', 'The user approves four outputs. The exported key images and signatures are verified.',
@@ -3103,28 +2911,14 @@ SECTIONS = [
            'come back with it']),
      ]),
     ('L', 'Bitcoin-Only Variant', '7.15.0',
-     'KK_BITCOIN_ONLY=ON builds a second shipping product out of the same tree: coins.def keeps '
-     'only Bitcoin and Testnet, messagemap.def drops every altcoin handler, KK_ZCASH_PRIVACY is '
-     'forced OFF, and transaction.c takes a BITCOIN_ONLY arm on the OP_RETURN path that confirms '
-     'raw bytes instead of decoding a THORChain memo. Until this section none of it had a test and '
-     'CI only ever ran the multi-chain emulator, so an entire shipping product was audited by '
-     'nothing. These tests never skip: each asserts the behaviour that is correct for the variant '
-     'it is talking to, so a run against the regular image proves the strip did NOT leak into the '
-     'multi-chain product, and a run against the bitcoin-only image proves it happened. The '
-     'variant is identified from GetCoinTable, not from features.firmware_variant -- L3 explains '
-     'why that field cannot be trusted.',
+     'These tests run on Bitcoin-only firmware. They check Bitcoin signing, cancellation, allowed '
+     'coins and refusal of unsupported requests. The Bitcoin-only run supplies the evidence for '
+     'this section when its results are available.',
      [
-         'PRODUCT: two build products, one tree. Regular = every coin family plus Zcash Orchard.',
-         'Bitcoin-only = Bitcoin + Testnet, no altcoins, no shielded Zcash, no ERC-20 token table.',
-         'STRIPPED BY NAME: coinByName() must refuse Litecoin/Dogecoin/BCH/Zcash/DigiByte/Dash --',
-         '  "bitcoin-only" is not "UTXO-only", and a silent fallback to Bitcoin parameters would',
-         '  hand back an xpub with the wrong version bytes under an altcoin label.',
-         'STRIPPED BY MESSAGE: an absent handler answers Failure_UnexpectedMessage from the board',
-         '  dispatcher, draws nothing, and leaves the message loop usable.',
-         'OP_RETURN: no memo parser is linked, so a THORChain memo is disclosed as the bytes',
-         '  themselves. The OMNI branch sits ABOVE the #if and must still decode.',
-         'REFUSAL: refusing the raw OP_RETURN screen returns -1 from compile_output(), which must',
-         '  surface as ActionCancelled with no signature and no further screens.',
+         'The coin table contains Bitcoin and Testnet. Altcoin and shielded Zcash handlers are absent.',
+         'The device reviews a THORChain memo as raw OP_RETURN data and still decodes OMNI.',
+         'Declining the raw data review must cancel signing.',
+         'A wallet created on Bitcoin-only uses a separate storage format. See U4.',
      ],
      [
          ('L1', 'test_msg_bitcoin_only_variant', 'test_bitcoin_signing_survives_the_strip',
@@ -3146,12 +2940,10 @@ SECTIONS = [
           'asserts the table is larger -- the strip must not leak.',
           []),
          ('L3', 'test_msg_bitcoin_only_variant', 'test_firmware_variant_names_the_bitcoin_only_product',
-          'features.firmware_variant must name the product',
-          'The bitcoin-only emulator once reported plain "Emulator", so '
-          'common.requires_fullFeature(), which skips on "KeepKeyBTC" or "EmulatorBTC", was dead '
-          'code and altcoin tests failed against the bitcoin-only image instead of skipping. The '
-          'variant now names the product on both the emulator and hardware arms. The assertion is '
-          'by suffix, not a fixed string, so it holds for both.',
+          'Identify the Bitcoin-only product',
+          'The test checks that the product name in the firmware_variant field ends in BTC when the '
+          'coin table identifies the Bitcoin-only product. A pass on the emulator covers its '
+          'reported name.',
           []),
          ('L4', 'test_msg_bitcoin_only_variant', 'test_altcoin_message_handlers_are_absent',
           'Every stripped chain refuses without drawing',
@@ -3236,169 +3028,87 @@ SECTIONS = [
           ['Send 0.0038 BTC to 1MJ2tj2ThBE62zXbBYA5ZaN3fdve5CPAz1 (first transaction)',
            'CONFIRM OP_RETURN: the memo that used to arm the detector']),
      ]),
-    ('U', 'Storage Upgrade Preservation', '7.15.0',
-     'A signed UPGRADE must never wipe. An older firmware must never parse a newer storage '
-     'format; depending on the tree it either resets that record or explicitly refuses it '
-     'without writing. Until this section nothing in the suite tested those boundaries - every '
-     'other test creates storage with the '
-     'firmware under test and never crosses a release boundary, which is exactly where this '
-     'class of defect lives. The mechanism is one function: storage_init() hands flash to '
-     'storage_fromFlash(). Historical trees map unknown versions to SUS_Invalid and commit a '
-     'reset; trees implementing SUS_TooNew refuse a newer normal-band record without committing. '
-     'The flash format this build reads and writes is V17, the same format shipped in v7.14.1. '
-     '7.15 reverted the RC27 bump to V19 (commit 6bebde7b2) because one boot silently migrated '
-     '17 to 19 and from that moment no downgrade was possible without a wipe; V18, the '
-     'clear-sign identity block, is dead, and the V19 serializer survives only behind '
-     'STORAGE_PIN_KDF_V19 == 0. U5 independently ratchets the shipped floor at V17: the '
-     'compile-time assert compares two numbers in the same header, and lowering both to make a '
-     'build compile is the edit the SOP calls its highest-severity review item.',
+    ('U', 'Wallet storage and upgrade compatibility', '7.15.0',
+     'Full 7.17 rewrites normal V17 and V20 wallet records as V21 so older readers cannot ignore '
+     'the new PIN protections. After that rewrite, 7.16 cannot open the wallet. Its reader treats '
+     'V21 as too new and preserves the stored record. Other older readers may reset unknown '
+     'formats.',
      [
-         'THE RULE: recognise every version any shipped firmware ever wrote, and never lower',
-         'STORAGE_VERSION. Both ways of breaking it compile cleanly and pass every other test:',
-         '- lowering STORAGE_VERSION below a version that has shipped;',
-         '- deleting, reordering or renumbering an entry in storage_versions.inc.',
+         'Storage compatibility in 7.17',
+         '- Bitcoin-only upgrades wallets created on that product from 10017 to 10021.',
+         '- Full refuses a Bitcoin-only wallet and preserves it in storage.',
+         '- Wallets created on Full keep the normal version range when opened on Bitcoin-only.',
+         '- Retired alpha formats 18 and 19 follow the invalid-record path. The firmware',
+         '  resets and rewrites storage. This differs from preserving a newer record.',
          '',
-         'The reverse direction is tree-specific but must be explicit. Older firmware cannot',
-         'read a newer record: historical trees reset it, while SUS_TooNew trees lock it and',
-         'preserve the bytes. Neither policy may load the incompatible wallet.',
-         '',
-         'HOW THESE TESTS REACH THE GATE: it only runs at boot, and no host message can reboot',
-         'the device. SoftReset (messages.proto type 89) has no messagemap entry and no handler',
-         'body, and fsm_msgDebugLinkFlashDump() is compiled out under EMULATOR, so the emulator',
-         'can neither be restarted nor have its flash read over the wire. U1-U4 therefore start',
-         'their OWN kkemu on their own port pair and own its emulator.img, which lib/emulator/',
-         'setup.c mmaps as the flash array. Killing that process and starting it again IS a',
-         'power cycle, and restamping the version word in the image is what an arriving device',
-         'presents: a record whose header says one version while the firmware says another.',
-         '',
-         'WHAT THIS SECTION DOES NOT COVER, stated plainly:',
-         '- No signed image is involved. The bootloader preserves storage only when SIG_FLAG is',
-         '  set, the firmware being replaced was officially signed, and the new image verifies.',
-         '  An unsigned development or RC build fails two of those by construction, so "the',
-         '  upgrade did not wipe" is finally proven only with a signed build on a production',
-         '  device.',
-         '- U2 restamps a record THIS build wrote rather than replaying one 7.14.x wrote, so the',
-         '  V16 reader runs but the older LAYOUTS (V1-V15) and their fallthrough chain do not.',
-         '- U1-U4 SKIP wherever no kkemu binary can be started. The release Compose harness',
-         '  supplies the exact variant binary built by the firmware-unit service; running the',
-         '  python-keepkey image by itself does not. A skipped U1-U4 in this report means the',
-         '  release was NOT audited for upgrade preservation.',
+         'Evidence and limits',
+         '- U1 through U4 restart an emulator using a test flash image.',
+         '- Native migration tests use simulated records, including the V20 to V21 rewrite.',
+         '- U5 through U8 inspect source code. They never install a firmware image.',
+         '- A signed upgrade on each product still needs a physical device check of wallet',
+         '  identity, PIN policies, passkeys and authenticator data after reboot.',
      ],
      [
          ('U1', 'test_storage_version_gate', 'test_reboot_preserves_the_wallet',
-          'A power cycle keeps the wallet',
-          'The boundary the ordinary storage tests never cross. Every other test lives inside '
-          'one session, where the wallet is a RAM shadow; only a power cycle re-runs '
-          'storage_init() and proves the bytes committed to flash were both written and '
-          'readable. The PIN is load-bearing: the seed lives in encrypted_sec and the key that '
-          'decrypts it is only ever stored wrapped by the PIN, so an address that still derives '
-          'after the reboot proves the wrapped key, its fingerprint and the ciphertext all '
-          'round-tripped together. This test is also the control for U2 - a record already at '
-          'STORAGE_VERSION reports SUS_Valid, so nothing is rewritten at boot, and the flash '
-          'image is asserted byte-identical across the restart.',
+          'Reopen a wallet after emulator restart',
+          'The test compares the stored version with the build declaration, checks the unchanged '
+          'flash image after restart and derives the same Bitcoin address behind the original PIN.',
           ['Wipe Device confirm (the arrangement wipes before loading the seed)',
            'Import Recovery Sentence confirm',
            'Home screen after the power cycle: locked, wallet still present',
            'Bitcoin Account #0 / Address #0 showing the same address as before the reboot']),
          ('U2', 'test_storage_version_gate', 'test_v16_blob_upgrades_without_wiping',
-          'A V16 wallet upgrades, it does not wipe',
-          'The policy in one test: the device arrives carrying the format written by the release '
-          'it is leaving, and the incoming firmware must READ it rather than reset it. '
-          'storage_fromFlash() takes case StorageVersion_16, reads through storage_readV16(), '
-          'restamps the record V17 and reports SUS_Updated, which storage_init() answers with a '
-          'commit - a migration, not a wipe. The V16 record is built from the four things that '
-          'actually differ between the formats: the version stamp, flags bits 18/19 '
-          '(authdata_initialized / authdata_encrypted), authdata_fingerprint at +469, and the '
-          '512-byte V16 ciphertext against the 1024-byte V17 one. The same address behind the '
-          'same PIN is the assertion; it can only derive if the wrapped storage key unwrapped, '
-          'the V16 ciphertext decrypted and the seed came back byte-identical. A surviving '
-          'wallet alone would not prove the V16 branch ran, so the test also asserts flash was '
-          'written at boot - the side effect only SUS_Updated has.',
+          'Migrate a simulated V16 wallet',
+          'The test adapts a current emulator record to the V16 layout. After restart, the flash '
+          'image must change and the original PIN must still unlock the same Bitcoin address. This '
+          'is a synthetic migration, separate from a signed firmware upgrade.',
           ['Wipe Device confirm', 'Import Recovery Sentence confirm',
            'Home screen after the migrating boot: wallet still present',
            'Bitcoin Account #0 / Address #0 - the same address the V16 record held']),
          ('U3', 'test_storage_version_gate', 'test_unrecognised_version_wipes_on_boot',
-          'A newer storage version follows the firmware policy',
-          'A device that has run newer firmware carries a newer stamp that this firmware cannot '
-          'parse. The canonical test derives the policy from the firmware tree: historical '
-          'trees reset unknown normal-band storage, while trees implementing SUS_TooNew refuse '
-          'the record without modifying flash so reinstalling the newer firmware can recover '
-          'the wallet. In both cases the older firmware must expose no wallet, PIN or label. '
-          'The stamp is one past the value the device just committed, so the test crosses the '
-          'actual next-version boundary rather than pinning python-keepkey to one release.',
+          'Refuse the next storage version',
+          'The test changes the stored version to the next number and restarts the emulator. It '
+          'checks that the wallet, PIN flag and label are unavailable. The expected flash contents '
+          'depend on the reader. A reader that recognizes newer storage preserves the image. Older '
+          'readers may reset it.',
           ['Wipe Device confirm', 'Import Recovery Sentence confirm',
            'Home screen after the incompatible boot: no wallet']),
          ('U4', 'test_storage_version_gate', 'test_bitcoin_only_band_refuses_without_wiping',
-          'A bitcoin-only wallet is refused, not destroyed',
-          'Seeds created under bitcoin-only firmware are stamped in a reserved band (10000 + the '
-          'normal version). Multi-chain firmware must not load one - that seed was never meant '
-          'to be multi-chain-exposed - but it must also leave it alone: SUS_BitcoinOnlyLocked '
-          'resets only the RAM shadow, and storage_commit() returns early while btc_only_locked, '
-          'so flash is never touched. Three assertions, in order of what they cost you: the '
-          'device comes up locked and uninitialized; the storage sector is byte-for-byte what it '
-          'was, everywhere except the stamp the test itself changed; and once the band stamp is '
-          'removed the wallet boots again and derives the original address. Without the third, '
-          '"refuse rather than wipe" would be a claim about intent rather than about bytes.',
+          'Check the Bitcoin-only storage range',
+          'Full must refuse a simulated Bitcoin-only record without changing its sector. The test '
+          'restores the original test version and checks the Bitcoin address again. On '
+          'Bitcoin-only, the test checks that the product can reopen its own wallet.',
           ['Wipe Device confirm', 'Import Recovery Sentence confirm',
            'Home screen while locked out by the bitcoin-only band: no wallet',
            'Bitcoin Account #0 / Address #0 after the band stamp is removed - the wallet is back']),
          ('U5', 'test_storage_version_gate', 'test_last_shipped_never_moves_backwards',
-          'STORAGE_VERSION_LAST_SHIPPED never moves backwards',
-          'An independent witness for the number the whole gate turns on. The compile-time '
-          'assert in storage.c compares STORAGE_VERSION against STORAGE_VERSION_LAST_SHIPPED - '
-          'two values in the same header, editable in one commit - so it cannot notice a release '
-          'that raises both. 7.15 deliberately reverted to V17; if V19 (or anything else) '
-          're-lands, this test fails and the bump has to be argued for in review rather than '
-          'discovered in the field. Reads the firmware sources, so it runs even where no '
-          'emulator can be restarted. No screen: it never touches the device, and the empty '
-          'list below says so.\n'
-          '7.16 moves to V20 to hold passkey credentials. It skips 18 and 19 because both were '
-          'ACTIVE formats in alpha builds before 6bebde7b2 reverted to V17 - 18 the clear-sign '
-          'identity block, 19 the PIN-KDF migration - so devices carrying those blobs exist, and '
-          'reusing a number would make this firmware PARSE one as passkey state rather than '
-          'refuse it. Upgrading preserves the wallet; downgrading to 7.15 or earlier erases it, '
-          'which is normal downgrade behaviour and is in the release note rather than left to be '
-          'discovered.',
+          'Check the last shipped version',
+          'The test compares the declared last shipped format against a separately maintained lower '
+          'bound. In the 7.17 source, the lower bound is V20 from 7.16 and the write format is V21.',
           []),
          ('U5b', 'test_storage_version_gate',
           'test_burned_versions_are_dispatched_to_the_wipe_path',
-          'A burned format is dispatched, and what it reaches is the wipe',
-          'This used to assert the ABSENCE of a dispatch case, on the theory that a burned blob '
-          'falls through to a default. It does not: storage_fromFlash() has no default case, '
-          'deliberately, so that -Werror=switch names any version nobody handled. An unlisted '
-          'version therefore does not fall anywhere - it fails the ARM build. So the label must '
-          'exist; what must NOT exist is a reader behind it. Asserted as the real property: the '
-          'burned versions are dispatched, and the arm they reach returns SUS_Invalid with no '
-          'storage_readVxx call. Which versions are burned is read from '
-          'storage_versions.inc rather than written down here, so the test holds on a line that '
-          'burns nothing as readily as on one that burns two.',
+          'Check how retired alpha formats are handled',
+          'The test reads the list of retired formats and checks that each returns an '
+          'invalid-record result without calling a storage reader. For 7.17 this includes formats '
+          '18 and 19. Startup resets and rewrites invalid storage.',
           []),
          ('U6', 'test_storage_version_gate', 'test_version_never_drops_below_a_shipped_release',
-          'The version never goes backwards or into the band',
-          'Lowering STORAGE_VERSION wipes every device upgrading FROM a shipped release: its '
-          'record stops being recognised, so the gate maps it to StorageVersion_NONE and '
-          'storage_init() resets. The version must also stay below STORAGE_VERSION_BTC_ONLY_BASE '
-          '(10000), or a multi-chain wallet would be stamped into the band that multi-chain '
-          'firmware refuses to load - locking the wallet out of its own firmware.',
+          'Keep version ranges separate',
+          'The normal write version must be at least the last shipped version and stay below 10000, '
+          'where the reserved Bitcoin-only range begins.',
           []),
          ('U7', 'test_storage_version_gate',
           'test_version_ladder_is_contiguous_and_ends_at_storage_version',
-          'storage_versions.inc is append-only',
-          'The enum is emitted in .inc order after StorageVersion_NONE = 0, which is what makes '
-          'StorageVersion_N == N. Delete or renumber an entry and version_from_int() quietly '
-          'loses that case, wiping every device carrying it. This asserts the ladder is '
-          'contiguous from 1 and that its last entry is STORAGE_VERSION - the two properties the '
-          'in-tree static asserts depend on.',
+          'Keep storage versions in sequence',
+          'The source check verifies consecutive version numbers from 1 through the declared write '
+          'version. Retired versions keep their place in the sequence.',
           []),
          ('U8', 'test_storage_version_gate', 'test_every_shipped_version_has_a_reader',
-          'Every shipped version still has a reader',
-          'The failure the static asserts do NOT cover. They pin the enum to its own numbering '
-          'and say nothing about what the switch in storage_fromFlash() does with it. Drop the '
-          'reader for a version that reached hardware and every device carrying it is wiped on '
-          'upgrade. Scoped to SHIPPED versions on purpose: a burned format legitimately has no '
-          'reader, so asserting "every ladder version has a reader" would make burning one '
-          'impossible to express. The companion assertion, that no shipped version is ever '
-          'declared burned, is what stops that scoping being used as a loophole.',
+          'Check for a reader for each shipped format',
+          'The source test checks that each shipped version has a reader. It excludes retired '
+          'experimental formats. This check cannot establish that an individual wallet migrates '
+          'successfully.',
           []),
      ]),
 
@@ -3576,45 +3286,16 @@ SECTIONS = [
           'selector or type-hash identity fields.', []),
      ]),
 
-    ('EX', 'ERC-7730 Runtime - What 7.15 Shows For A Certified Definition', '7.15.0',
-     'A host may send a signed ERC-7730 definition before an Ethereum transaction. The device '
-     'verifies it while it streams and then shows the transaction through it: the contract action, '
-     'the signer\'s labels beside values the device decodes from the signed calldata, and inner '
-     'calls reviewed with their own definition. The definition only adds screens. The '
-     'ordinary review and signature follow unchanged: every test here that signs first signs '
-     'the same transaction on the ordinary path and requires an identical signature.\n'
-     'In 7.15 this runs only with AdvancedMode on, and the definition\'s signer is shown as a runtime '
-     'signer, "NOT verified by KeepKey". It is annotation, not KeepKey-verified clear signing.',
-     ['WHAT THE DEVICE EXECUTES (one capability table, shared by the preload verifier, the',
-      'runtime and python-keepkey\'s compiler; anything else is refused at preload, before',
-      'any screen):',
-      '- Formatters: raw, amount, tokenAmount, nftName, date, duration, unit, enum,',
-      '  addressName, embedded calldata. Containers @.from/@.to/@.value. A signed',
-      '  constant is shown only as a raw field, as the signer\'s own.',
-      '- Display: intent; interpolated intent as numbered parts; fields; groups; one array',
-      '  iterated at a time. Condition "optional" only, and it always shows.',
-      '- Refused: slices, packed words, never/ifIn/ifNotIn/mustMatch/ifEmpty, nested',
-      '  iteration, ABIs deeper than 8. The compiler omits visible:never fields.',
-      '- Alpha accepts 1,306 of 1,450 registry formats at pin 9f37816a. The firmware',
-      '  and compiler both reject the withdrawn 1inch increaseEpoch program.',
-      '',
-      'WHERE EACH FACT COMES FROM:',
-      '- Values: decoded on device from the signed calldata, replayed and hash-checked on',
-      '  every pass. Token tickers and decimals: the firmware table only. Signer text',
-      '  (labels, messages, units, enum labels) is escaped and shown beside the raw value.',
-      '',
-      'EMBEDDED CALLS (7.15 rule: what cannot be clear-signed is shown under a',
-      '"Blind signature" warning; 7.16 will reject it):',
-      '- The inner definition is requested by chain, callee and selector read from the',
-      '  signed calldata, and bound before any inner screen. One level deep.',
-      '- Blind in 7.15: no inner definition; a refused one; one showing @.value with no',
-      '  amountPath; depth 2; calls inside an array; inner bytes without a selector.',
-      '',
-      'KNOWN LIMITS (fail closed, no signature): parallel arrays pair by index and a',
-      'shorter one aborts mid-review; a fixed index into a short dynamic array aborts; inner',
-      'bytes not canonical for the inner ABI abort after the outer screens. The board pager',
-      'may wrap a checksummed address across two OLED pages; every page must be confirmed.',
-      'Open for 7.16: Safe DELEGATECALL is shown only as the operation field.'],
+    ('EX', 'ERC-7730 transaction descriptions', '7.15.0',
+     'A session-loaded ERC-7730 definition can add labels to values decoded from the transaction. '
+     'The ordinary review follows. A separate authorized definition in Full 7.17 can replace '
+     'covered raw fields when it matches the transaction.',
+     [
+         'These examples cover supported field formats, display text and embedded calls.',
+         'A definition must match the chain, target and selector of the call it describes.',
+         'EX18, EX20 and EX30 are historical examples for releases before 7.16.',
+         'See SAFE for separate checks on authenticated inner calls.',
+     ],
      [
          ('EX1', 'test_msg_ethereum_erc7730_runtime',
           'test_program_outside_capability_table_is_refused_at_preload',
@@ -3709,8 +3390,9 @@ SECTIONS = [
           ['Tuple element fields', 'Optional field shown']),
          ('EX18', 'test_msg_ethereum_erc7730_runtime',
           'test_embedded_call_is_shown_under_a_blind_sign_warning',
-          '7.15: embedded calls without a definition are blind',
-          'A "Blind signature" screen, then the inner call\'s callee, selector, length, value and authority, all read from the signed calldata. 7.16 rejects instead.',
+          'Historical embedded call warning',
+          'This case checks an older blind-sign warning and summary for an unresolved embedded '
+          'call. It runs only on firmware before 7.16.',
           ['Blind signature warning', 'Inner call summary']),
          ('EX19', 'test_msg_ethereum_erc7730_runtime',
           'test_inner_call_is_clear_signed_with_its_own_definition',
@@ -3719,8 +3401,8 @@ SECTIONS = [
           ['Call summary', 'Inner action', 'Inner fields', 'Outer field after the inner call']),
          ('EX20', 'test_msg_ethereum_erc7730_runtime',
           'test_inner_call_without_a_definition_is_blind_in_715',
-          'No inner definition means a blind-sign warning',
-          'When the host has no definition for the inner call, the 7.15 blind path follows; it is never a silent blind sign.',
+          'Historical missing-definition warning',
+          'This pre-7.16 test checks the warning when an inner call has no definition.',
           ['Blind signature warning']),
          ('EX21', 'test_msg_ethereum_erc7730_runtime',
           'test_inner_definition_for_another_call_is_refused',
@@ -3769,8 +3451,9 @@ SECTIONS = [
           ['Inner value, authority and callee']),
          ('EX30', 'test_msg_ethereum_erc7730_runtime',
           'test_embedded_calls_inside_an_iteration_are_shown_blind',
-          'Calls inside an array are shown blind',
-          'Each element of a multicall gets its own blind-sign warning and summary (multicall clear-signing is future work).',
+          'Historical warnings for calls in an array',
+          'This pre-7.16 example checks for a blind-sign warning and summary for each element of a '
+          'multicall.',
           ['Blind warning per element']),
          ('EX31', 'test_msg_ethereum_erc7730_runtime',
           'test_a_fixed_index_into_a_short_array_fails_closed',
@@ -3847,18 +3530,9 @@ SECTIONS = [
     # Two-character id because all 26 letters were taken. The catalog keys on a
     # string, not a char, so this costs nothing.
     ('TD', 'Structured EIP-712 - The Device Reads The Document', '7.15.0',
-     'Until now every EIP-712 signature a KeepKey produced was BLIND. The host computed '
-     'domainSeparator and messageHash and the device signed two opaque 32-byte values -- it could '
-     'not see a spender, an amount or a chain. Permit2 approvals, the single most common instrument '
-     'in a drainer, took that path.\n'
-     'Now the device walks the document itself. It asks for one struct definition, or one leaf '
-     'value, at a time. Small values are displayed and hashed from the same bytes. Values over '
-     'one packet are requested by member_path and byte offset. Long strings use a count/check '
-     'pass followed by a display pass; their Keccak digests must match before signing, so a '
-     'host cannot change the reviewed value between passes and still obtain a signature.\n'
-     'The predecessor was withdrawn in 7.14.2 because its JSON parser could not guarantee the '
-     'displayed value was the value being hashed. Here that property is structural rather than '
-     'reviewed.',
+     'The streaming EIP-712 protocol asks for type definitions and values as needed. The device '
+     'uses the same data to review and hash the document. A separate endpoint accepts precomputed '
+     'hashes under its own policy. J10 covers the retired one-shot JSON request.',
      ['THE HASHES COME FROM OUTSIDE THIS REPOSITORY. TD1 asserts the values published by',
       'assets/eip-712/Example.js in ethereum/EIPs -- the reference implementation the spec',
       'links to -- and independently republished by Example.sol, by eth-sig-util\'s V3 and V4',
@@ -3935,6 +3609,13 @@ _TEST_MIN_VERSION = {
      'test_certified_soltoshi_join_untrusted_definition_shows_base_units'): '7.16.0',
     ('test_msg_solana_schema_v2',
      'test_certified_soltoshi_join_ignores_blind_sign_policy'): '7.16.0',
+    ('test_msg_solana_two_step', 'test_legacy_transfer'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_v0_transfer'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_certified_relay_deposit'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_decline_then_review_again'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_unchanged_blockhash_consumes_review'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_changed_amount_consumes_review'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_feature_poll_cancels_review'): '7.17.0',
     ('test_msg_tron_signtx',
      'test_tron_usdt_unlimited_approve_names_spender'): '7.17.0',
     ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.17.0',
@@ -3990,6 +3671,7 @@ _TEST_CAPABILITY = {
 
 # Modules whose every row is gated in setUp on one staged capability.
 _MODULE_CAPABILITY = {
+    'test_msg_solana_two_step': 'solana-two-step-signing',
     'test_msg_ethereum_erc7730_safe': 'safe-typed-calls',
     'test_msg_monero_getaddress': 'monero-signing',
     'test_msg_monero_getwatchkey': 'monero-signing',
@@ -4005,6 +3687,129 @@ CAPABILITY_SKIP_PREFIX = 'Staged release tree does not yet provide capability: '
 # Capabilities the firmware under test did not report, from the skip reasons
 # parse_junit read (never from the environment: the device decides).
 JUNIT_MISSING_CAPABILITIES = set()
+
+
+# Each row belongs to an existing section. The minimum applies to the
+# evidence requirement, including tests which also run on older releases.
+_DEVICE_ROWS = (
+    ('C41', 'test_msg_changepin', 'test_set_failed',
+     'Mismatched entries leave the PIN unset',
+     'The first PIN setup fails when the two entries differ. A protected ping still succeeds without a PIN.'),
+    ('C42', 'test_msg_changepin', 'test_set_failed_2',
+     'A failed PIN change keeps the original PIN',
+     'Two different replacement entries fail after the current PIN is accepted. The original PIN remains active.'),
+    ('C43', 'test_msg_recoverydevice_cipher', 'test_unknown_word_count_failure_aborts_recovery',
+     'An invalid word count ends recovery',
+     'After the device rejects the word count, the host cannot continue entering recovery characters.'),
+    ('C44', 'test_msg_recoverydevice_cipher', 'test_vuln1971',
+     'A stray recovery message preserves the wallet',
+     'The wallet keeps the same Testnet address after a recovery completion message arrives outside recovery.'),
+
+    ('U9', 'test_storage_version_gate', 'test_unframed_v16_blob_upgrades_without_wiping',
+     'An older V16 wallet survives the upgrade',
+     'The emulator migrates a V16 record without the optional CRC envelope and checks the wallet address.'),
+    ('U10', 'test_storage_version_gate', 'test_every_ladder_version_is_dispatched',
+     'Every declared format has a load rule',
+     'The source check matches each declared storage version to a branch in the firmware loader.'),
+    ('U11', 'test_storage_version_gate', 'test_every_dispatched_version_either_reads_or_refuses',
+     'Each format has one outcome',
+     'Every loader branch must either read a record or explicitly refuse it. A missing decision fails the check.'),
+    ('U12', 'test_storage_version_gate', 'test_the_version_this_firmware_writes_can_be_read_back',
+     'The loader recognizes the current write format',
+     'The source check verifies that the current storage version has a reader in this build.'),
+    ('U13', 'test_storage_version_gate', 'test_burned_versions_agree_between_the_ladder_and_the_dispatch',
+     'Retired format numbers match the loader',
+     'The declared list of burned version numbers must agree with the loader branches that reject those records.'),
+    ('U14', 'test_storage_version_gate', 'test_no_shipped_version_is_burned',
+     'Shipped storage formats stay outside the burned set',
+     'The source check compares burned format numbers with the last shipped storage version.'),
+    ('U15', 'test_storage_version_gate', 'test_an_unrecognised_version_reaches_the_wipe_path',
+     'An invalid storage record can trigger a reset',
+     'The source check covers the StorageVersion_NONE reset path. A newer normal format returns SUS_TooNew before this switch.'),
+
+    ('N8', 'test_msg_ton_signtx', 'test_ton_clear_sign_desktop_transfer',
+     'Review a verified TON transfer with Advanced Mode off',
+     'Four confirmations cover the recipient and amount, memo, fee warning and transaction settings. '
+     'The test verifies the signature against the transfer hash and wallet key.'),
+    ('N9', 'test_msg_ton_signtx', 'test_ton_clear_sign_refuses_host_amount_lie',
+     'An amount mismatch stops the transfer',
+     'A difference of one nanoton from the hashed transfer causes rejection before any confirmation appears.'),
+    ('N10', 'test_msg_ton_signtx', 'test_ton_clear_sign_refuses_host_recipient_lie',
+     'A substituted recipient stops the transfer',
+     'The device refuses a valid replacement address that disagrees with the transfer hash.'),
+    ('N11', 'test_msg_ton_signtx', 'test_ton_clear_sign_refuses_missing_seqno',
+     'A verified transfer needs its sequence number',
+     'Omitting the sequence number prevents the device from reconstructing the transaction and it refuses to sign.'),
+    ('N12', 'test_msg_ton_signtx', 'test_ton_get_address',
+     'Request a TON address',
+     'The host requests an address for the test wallet and checks that the device returns one.'),
+    ('N13', 'test_msg_ton_signtx', 'test_ton_sign_deterministic',
+     'Repeat a verified transfer',
+     'The same account and WalletV4R2 transfer produce the same signature twice.'),
+    ('N14', 'test_msg_ton_signtx', 'test_ton_sign_different_accounts',
+     'Different accounts sign independently',
+     'Two account paths sign the same transfer hash. The resulting signatures differ.'),
+    ('N15', 'test_msg_ton_signtx', 'test_ton_sign_with_empty_memo',
+     'Sign a transfer with an empty comment',
+     'A verified transfer with no comment bytes matches the independently computed signing hash.'),
+    ('N16', 'test_msg_ton_signtx', 'test_ton_sign_with_long_memo',
+     'Sign a transfer with a long comment',
+     'A 120-byte comment exercises a referenced cell in the independently computed signing hash.'),
+    ('N17', 'test_msg_ton_signtx', 'test_ton_sign_workchain_zero',
+     'Specify the TON basechain explicitly',
+     'A transfer to workchain zero produces a nonzero 64-byte signature.'),
+    ('N18', 'test_msg_ton_signtx', 'test_ton_sign_workchain_default',
+     'Omit the optional workchain',
+     'The signature matches the same transaction with its workchain supplied explicitly.'),
+    ('N19', 'test_msg_ton_signtx', 'test_ton_sign_empty_raw_tx',
+     'Reject an empty TON payload',
+     'An empty transaction is refused with Advanced Mode enabled.'),
+    ('N20', 'test_msg_ton_signtx', 'test_ton_sign_oversized_raw_tx',
+     'Reject an oversized TON payload',
+     'A 1,025-byte transaction exceeds the 1,024-byte protocol limit. The request cannot complete.'),
+)
+for _id, _mod, _method, _title, _context in _DEVICE_ROWS:
+    _tests = next(section[-1] for section in SECTIONS if section[0] == _id[0])
+    _tests.append((_id, _mod, _method, _title, _context, []))
+    _TEST_MIN_VERSION[_mod, _method] = '7.17.0'
+
+# These controls are independent of staged feature flags. Both products
+# require the shared controls, even when an unrelated capability is absent.
+_DEVICE_PRODUCTS = {
+    'test_msg_setpinfailurelimit': 'both',
+    'test_msg_features_pin_failures': 'both',
+    'test_msg_wipecode_setup': 'both',
+    'test_msg_changepin': 'both',
+    'test_msg_wipedevice': 'both',
+    'test_storage_version_gate': 'both',
+    'test_msg_recoverydevice_cipher': 'both',
+    'test_msg_recoverydevice_cipher_dryrun': 'both',
+    'test_msg_ton_signtx': 'full',
+    'test_msg_bitcoin_only_variant': 'bitcoin-only',
+}
+
+
+def _junit_status(tc):
+    if tc.find('failure') is not None:
+        return 'fail'
+    if tc.find('error') is not None:
+        return 'error'
+    skipped = tc.find('skipped')
+    if skipped is not None:
+        # Only the matching census test can attest to a missing capability.
+        reason = skipped.get('message', '')
+        if reason.startswith(CAPABILITY_SKIP_PREFIX):
+            capability = reason[len(CAPABILITY_SKIP_PREFIX):].strip()
+            if (('.' + tc.get('classname', '')).endswith(
+                    '.test_firmware_capabilities.TestFirmwareCapabilities')
+                    and tc.get('name') == 'test_' + capability.replace('-', '_')):
+                JUNIT_MISSING_CAPABILITIES.add(capability)
+        return 'skip'
+    if (tc.get('status', 'run') != 'run' or tc.get('result', 'completed') != 'completed'
+            or tc.get('disabled', 'false') not in ('false', '0')
+            or 'DISABLED_' in tc.get('classname', '') + '.' + tc.get('name', '')):
+        return 'skip'
+    return 'pass'
 
 
 def _active_sections(fw_version):
@@ -4046,229 +3851,439 @@ def _audit_catalog():
                 assert (text or '').strip(), '%s has no context -- it would render as a bare name' % tid
 
 
-def render(output_path, fw_version, results, screenshot_dir=None, variant='full'):
+_INK = (0.06, 0.15, 0.23)
+_TEAL = (0.01, 0.40, 0.38)
+_SLATE = (0.27, 0.35, 0.41)
+_RULE = (0.82, 0.87, 0.88)
+_PALE = (0.93, 0.97, 0.96)
+_WARN = (0.61, 0.30, 0.03)
+_CHAPTERS = ('Executive summary', 'Upgrade compatibility', 'Device security',
+             'Supported features', 'Device walkthroughs', 'Evidence gaps',
+             'Technical appendix')
+
+
+class _Book:
+    """Keep each test's description and first pair of frames together."""
+    def __init__(self, version, label):
+        self.pdf = PDF()
+        self.lines = []
+        self.footer = 'KeepKey    /    ' + version + '    /    ' + label[:52]
+        self.section = ''
+
+    def put(self, y, size, text, style=False, color=_INK, x=40):
+        self.lines.append((y, size, text, style, color, x))
+
+    def bar(self, y, h=1, color=_RULE):
+        self.lines.append(('BOX', 40, y, 532, h, color))
+
+    def finish(self):
+        if self.lines:
+            self.pdf.add_page(self.lines)
+            self.lines = []
+
+    def page(self, chapter=None, section=''):
+        self.finish()
+        if chapter:
+            self.chapter = chapter
+            self.section = section
+            title = section or _CHAPTERS[chapter-1]
+            self.pdf.bookmarks.append(('%02d   %s' % (chapter, title), len(self.pdf.pages)))
+        self.put(750, 9, 'KEEPKEY    /    FIRMWARE REVIEW', True, _TEAL)
+        self.put(750, 9, '%02d    %s' % (self.chapter, _CHAPTERS[self.chapter-1]), True, _SLATE, 432)
+        self.bar(736, 1.5, _TEAL)
+        self.bar(42)
+        self.put(25, 8, self.footer, False, _SLATE)
+        self.y = 717
+        if not chapter and self.section:
+            self.text(self.section + '   /   continued', 11, True, _TEAL)
+            self.y -= 5
+
+    def need(self, height):
+        if self.y - height < 49:
+            self.page()
+
+    def text(self, text, size=10, style=False, color=_INK, gap=0):
+        for line in _fit_text(text, size, bool(style)):
+            self.need(size + 4)
+            self.y -= size
+            self.put(self.y, size, line, style, color)
+            self.y -= 4
+        self.y -= gap
+
+    def title(self, title):
+        self.text(title, 25, 'display', gap=10)
+
+    def sub(self, title):
+        self.need(58)
+        self.y -= 8
+        self.text(title, 12, True, _TEAL, 3)
+
+    def table(self, headings, rows, xs):
+        def line(values, header):
+            cells = [_fit_text(str(value), 9, header, end-start-12)
+                     for value, start, end in zip(values, xs, xs[1:] + [572])]
+            h = 11 * max(map(len, cells)) + 9
+            if not header and self.y - h < 49:
+                self.page()
+                line(headings, True)
+            if header:
+                self.bar(self.y-h, h, _PALE)
+            for x, cell in zip(xs, cells):
+                for j, part in enumerate(cell):
+                    self.put(self.y-13-11*j, 9, part, header, _TEAL if header else _INK, x+6)
+            self.y -= h
+            self.bar(self.y, 0.6)
+        self.need(60)
+        line(headings, True)
+        for values in rows:
+            line(values, False)
+        self.y -= 10
+
+    def case(self, row, status, paths, context, missing, product):
+        tid, mod, method, title, _, _ = row
+        label = ('--  ' if status == 'skip' else '') + tid + '  ' + method
+        color = {'pass': _TEAL, 'skip': _WARN, '': _WARN}.get(status, RED)
+        info = '(%s.py)' % mod if mod.startswith('test_') else 'Native suite  ' + mod
+        if missing:
+            context += '  No capture provided for this review.'
+        estimate = (45 + len(_fit_text(title, 12, True))*16
+                    + len(_fit_text(context, 10))*14 + (88 if paths else 0))
+        self.need(estimate)
+        self.bar(self.y, 0.8)
+        self.y -= 7
+        self.text(title, 12, True)
+        self.text(context, 10, False, _SLATE, 1)
+        badge = product + '   /   ' + (status or 'missing').upper()
+        if _text_width(label, 9) > 532 - _text_width(badge, 8, True) - 10:
+            self.text(badge, 8, True, color)
+        else:
+            self.put(self.y-9, 8, badge, True, color, 572-_text_width(badge, 8, True))
+        self.text(label, 9)
+        self.text(info, 7, False, _SLATE, 4)
+        for start in range(0, len(paths), 2):
+            if self.y < 137:
+                self.page()
+                self.text(tid + '    /    ' + title, 12, True)
+                self.text(context, 10, False, _SLATE, 5)
+            for j, path in enumerate(paths[start:start+2]):
+                x, top = 40+274*j, self.y-0.25*j
+                self.put(top-8, 8, '%02d / %02d     %s' % (start+j+1, len(paths), path.name),
+                         True, _TEAL, x)
+                name = self.pdf.register_image(str(path))
+                self.lines.append(('IMG', x, top-77, 256, 64, name))
+            self.y -= 87
+        self.y -= 8
+
+
+def _frames(root, module, method):
+    if not root:
+        return []
+    directory = Path(root) / module.replace('test_', '', 1) / method
+    indexed = {}
+    if directory.is_dir():
+        for path in directory.iterdir():
+            match = re.fullmatch(r'btn([0-9]+)\.png', path.name)
+            if match:
+                n = int(match[1])
+                if n in indexed:
+                    raise ValueError('Duplicate capture number in %s' % directory)
+                indexed[n] = path
+    return [indexed[n] for n in sorted(indexed)]
+
+
+def _records(path):
+    if not path:
+        return []
+    records = []
+    for tc in ET.parse(path).iter('testcase'):
+        cls = tc.get('classname', '')
+        module = next((p for p in cls.split('.') if p.startswith('test_')), cls)
+        skipped = tc.find('skipped')
+        reason = skipped.get('message', '') if skipped is not None else ''
+        records.append((module, tc.get('name', ''), _junit_status(tc), ' '.join(reason.split())))
+    return records
+
+
+def _counts(records):
+    outcomes = collections.Counter(row[2] for row in records)
+    return (len(records), outcomes['pass'], outcomes['skip'], outcomes['fail'] + outcomes['error'])
+
+
+_REVIEW_MODULES = (('Solana', 'test_msg_solana_schema_v4'),
+                   ('Safe', 'test_msg_ethereum_erc7730_safe_nested'),
+                   ('Bridges', 'test_msg_ethereum_erc7730_bridges'))
+
+
+def _review_gaps(records, separate):
+    """Credit only a unique successful check of the same identity, in its own column."""
+    isolated = collections.defaultdict(list)
+    for mod, name, status, _ in separate:
+        isolated[mod, name].append(status)
+    rows = []
+    for label, module in _REVIEW_MODULES:
+        gaps = [(mod, name) for mod, name, status, _ in records if mod == module and status == 'skip']
+        if gaps:
+            passed = sum(isolated[key] == ['pass'] for key in gaps)
+            rows.append((label, len(gaps), passed, len(gaps)-passed))
+    return rows
+
+
+def _control_rows(products):
+    groups = [('Set a PIN retry limit', ('PinFailureLimit',)),
+              ('Recover the wallet', ('Recovery', 'RecoveryCipher')),
+              ('Change a passphrase', ('PassphraseTransition', 'StoragePassphrase')),
+              ('Use a security key', ('U2F', 'U2FWait')),
+              ('Manage passkeys', ('CTAP2', 'CTAP2CBOR')),
+              ('Lock after inactivity', ('AutoLockProgress',)),
+              ('Read and migrate storage', ('Storage',))]
+    for label, suites in groups:
+        row = [label, ', '.join(suites)]
+        for _, records in products:
+            total, passed, _, _ = _counts([r for r in records if r[0] in suites])
+            row.append('%d / %d' % (passed, total) if total else '-')
+        yield row
+
+
+def _products(junit_path, variant):
+    if not junit_path:
+        return []
+    products = [('Full' if variant == 'full' else 'Bitcoin-only', _records(junit_path))]
+    other = Path(junit_path).with_name('junit-merged-bitcoin-only.xml')
+    if variant == 'full' and other.is_file() and other.resolve() != Path(junit_path).resolve():
+        products.append(('Bitcoin-only', _records(other)))
+    return products
+def render(output_path, fw_version, results, screenshot_dir=None, variant='full',
+           junit_path=None, isolated_junit=None, safe_junit=None):
     _audit_catalog()
-    pdf = PDF(); pb = PB(pdf)
-    _build_frame_census(screenshot_dir)
-    ts = datetime.now().strftime('%Y-%m-%d %H:%M')
-    build_label = os.environ.get('KK_BUILD_LABEL', '').strip()
-    active = _active_sections(fw_version)
-    # Separate specs section (no tests) from test sections
-    specs = [s for s in active if not s[5]]
+    sections = _active_sections(fw_version)
+    label = os.environ.get('KK_BUILD_LABEL', '').strip()
+    identity = dict(item.split('=', 1) for item in label.split(' | ') if '=' in item)
+    product = 'Full' if variant == 'full' else 'Bitcoin-only'
+    products = _products(junit_path, variant)
+    skip_reasons = {(product_name, mod, name): reason
+                    for product_name, records in products
+                    for mod, name, state, reason in records if state == 'skip'}
+    supplemental = [(title, _records(path)) for title, path in
+                    [('Review checks', isolated_junit), ('Safe regressions', safe_junit)] if path]
+    gaps = _review_gaps(products[0][1], dict(supplemental).get('Review checks', [])) \
+        if products and product == 'Full' else []
+    ids, unique = {}, {}
+    for *_, tests in sections:
+        for tid, mod, name, *_ in tests:
+            ids.setdefault((mod, name), []).append(tid)
+            unique[mod, name] = _lookup(results, mod, name)
+    files = {key: ([] if len(products) > 1 and key[0] == 'test_msg_bitcoin_only_variant'
+                   else _frames(screenshot_dir, *key)) for key in unique}
+    summary = collections.Counter(unique.values())
+    v717 = ver_t(fw_version)[:2] == (7, 17)
+    book = _Book(fw_version, identity.get('firmware', label)[:12] or product)
+    book.page(1)
+    book.title('KeepKey ' + fw_version)
+    book.text('Product: ' + ('Full firmware' if variant == 'full' else product) +
+              ('    /    Bitcoin-only companion results' if len(products) > 1 else ''), 11, True)
+    if 'firmware' in identity:
+        book.text('Firmware   ' + identity['firmware'], 9, False, _SLATE)
+    if 'python' in identity:
+        book.text('Test client   ' + identity['python'], 9, False, _SLATE)
+    if 'run' in identity:
+        book.text('Source   ' + identity['run'], 9, False, _SLATE)
+    if 'report' in identity:
+        book.text(identity['report'], 10, True, _WARN)
+    columns = ['Evidence', 'Records', 'Passed', 'Skipped', 'Failed or error']
+    xs = [40, 211, 285, 370, 448]
+    if products:
+        book.sub('Automated checks by product')
+        book.table(columns, [[title, *_counts(rows)] for title, rows in products], xs)
+        book.text('Every merged JUnit record counts once. A skip means the check did not run. '
+                  'Separate runs do not change these totals.', 10, False, _SLATE)
+    if gaps:
+        skipped = sum(row[1] for row in gaps)
+        book.sub('%d full-product skips need a dedicated test root' % skipped)
+        book.table(['Review family', 'Broad skips', 'Passed separately', 'Unverified here'],
+                   gaps, [40, 195, 295, 443])
+        book.text('Only matching tests from the dedicated review run earn separate credit. '
+                  'The Safe incident suite is a different set of checks.', 10, False, _SLATE)
+    book.sub('Coverage in this report')
+    book.text('%d distinct catalog tests    /    %d passed    /    %d skipped    /    %d failed or errored    /    %d missing' %
+              (len(unique), summary['pass'], summary['skip'], summary['fail'] + summary['error'], summary['']),
+              10, True)
+    book.text('%d emulator captures across %d test sequences. Each sequence runs left to right, '
+              'then down, in button capture order. The catalog is a subset of all recorded checks.' %
+              (sum(map(len, files.values())), sum(bool(p) for p in files.values())))
+    if v717:
+        book.sub('Before upgrading')
+        book.text('Full firmware writes storage V21. Firmware 7.16 cannot reopen that wallet. '
+                  'Review the format and rollback limits on the next page before changing products or versions.')
+    book.sub('Hardware verification remains open')
+    book.text('This evidence covers source checks, native tests and emulators. Verify the signed upgrade, '
+              'wallet identity, PIN protections, authenticator state and display on each physical product.')
 
-    # Classify each section by its strongest per-test outcome so the report
-    # distinguishes "ran and passed/failed" from "skipped by design (build-flag
-    # or policy gated, e.g. KK_ZCASH_PRIVACY-off shielded Zcash)" from "no result
-    # at all". A design-skip is NOT missing firmware support.
-    def _section_state(s):
-        st = [_lookup(results, t[1], t[2]) for t in s[5]]
-        if any(x in ('pass', 'fail', 'error') for x in st):
-            return 'tested'
-        if any(x == 'skip' for x in st):
-            return 'withheld'   # only skips -> intentionally gated on this build
-        return 'pending'        # nothing ran -> feature not present
-    tested   = [s for s in active if s[5] and _section_state(s) == 'tested']
-    withheld = [s for s in active if s[5] and _section_state(s) == 'withheld']
-    pending  = [s for s in active if s[5] and _section_state(s) == 'pending']
-    test_sections = tested + withheld + pending
-    # Count DISTINCT tests, not catalog rows. A few tests are deliberately
-    # catalogued twice because they carry two different arguments -- e.g.
-    # test_eip1559_requires_chain_id is the replayable-signature refusal in the
-    # 7.14.2 defect narrative (J9) AND a guard in the EVM catalog (VG2). Both
-    # entries earn their place, but summing rows made the header claim more
-    # tests than the run contains, and an auditor reconciling the header
-    # against the JUnit finds a shortfall that is pure double-counting.
-    distinct = {}
-    for s in test_sections:
-        for t in s[5]:
-            distinct[(t[1], t[2])] = _lookup(results, t[1], t[2])
-    total   = len(distinct)
-    passed  = sum(1 for v in distinct.values() if v == 'pass')
-    failed  = sum(1 for v in distinct.values() if v in ('fail', 'error'))
-    skipped = sum(1 for v in distinct.values() if v == 'skip')
-    missing = total - passed - failed - skipped
+    if v717:
+        book.page(2)
+        book.title('Which wallets can reopen?')
+        book.text('The storage version is the format on flash. It changes independently of the firmware number.', 11)
+        book.sub('Storage transitions in 7.17')
+        book.table(['Wallet history', 'What the reader does'], [
+            ('Full, V17 or V20', 'Migrates the wallet to V21. Older readers cannot safely interpret the updated PIN policies.'),
+            ('Created on Bitcoin-only', 'The Bitcoin-only reader upgrades 10017 to 10021. Full refuses to open a Bitcoin-only record and preserves it.'),
+            ('Full wallet on Bitcoin-only', 'Keeps the normal version range. Installing Bitcoin-only does not reclassify the wallet as created on that product.'),
+            ('Retired alpha V18 or V19', 'These invalid records follow a reset and rewrite path. They do not get the newer-format preservation behavior.'),
+        ], [40, 202])
+        book.sub('Rollback can make a wallet inaccessible')
+        book.text('The 7.16 reader treats V21 as too new and leaves the record intact. Other older readers '
+                  'may reset unknown formats. A preserved record does not guarantee that an older release can use it.')
+        book.sub('Asset support changes')
+        book.text('Native EOS and Groestlcoin are retired on Full 7.17. Historical cases remain visible in the '
+                  'results. Read the current refusal checks separately from older signing tests.')
+        book.sub('Evidence to collect on each physical product')
+        for step in ('1    Record the test wallet identity and enabled protections before the upgrade.',
+                     '2    After the signed upgrade and reboot, compare addresses and authenticator credentials.',
+                     '3    Check PIN enforcement and inactivity locking with a disposable test wallet.',
+                     '4    Record the actual firmware digest, device revision and outcome of each step.'):
+            book.text(step, 10, False, _SLATE, 3)
+        book.text('See section U for the migration fixtures, source checks and evidence boundaries.', 10, True, _TEAL)
 
-    # Title
-    pb.text(20, 'KeepKey Firmware Test Report', bold=True)
-    pb.gap(2)
-    pb.text(10, 'Product: ' + ('Bitcoin-only' if variant == 'bitcoin-only' else
-                             'Full firmware; Bitcoin-only variant controls are identified separately'))
-    if failed > 0:
-        pb.text(11, f'Firmware {fw_version}  |  {ts}  |  {failed} FAILED of {total} tests', bold=True, color=RED)
-    elif missing == 0 and total > 0:
-        # Everything that exists ran green; remaining are deliberate design-skips.
-        extra = f', {skipped} skipped (withheld)' if skipped else ''
-        pb.text(11, f'Firmware {fw_version}  |  {ts}  |  {passed}/{total} PASSED{extra}', bold=True, color=GREEN)
-    else:
-        parts = [f'{passed} passed']
-        if skipped: parts.append(f'{skipped} skipped')
-        if missing: parts.append(f'{missing} pending')
-        pb.text(10, f'Firmware {fw_version}  |  {ts}  |  {total} tests: {", ".join(parts)}')
-    if build_label:
-        for line in _w(f'Candidate: {build_label}', 95):
-            pb.text(8, line, bold=True)
-    # Scope of this document. The catalog is a curated subset, and saying so is
-    # the difference between evidence and a misleading completeness claim: an RC
-    # audit grepped this PDF for feature keywords, found none, and reported four
-    # features as untested when their tests had run green in the same CI run.
-    ran = JUNIT_CENSUS['ran']
-    if ran:
-        pb.gap(3)
-        for line in _w('Scope: this report is a curated catalog of %d tests. The CI run collected %d '
-                       '(%d of them native firmware unit tests); %d SKIPPED and did not execute, '
-                       'because of version, product, capability, policy or harness gates. Exact '
-                       'skip reasons are in JUnit; a skip is not evidence the feature works. '
-                       'Absence from this report is NOT '
-                       'evidence that a feature is untested -- check the JUnit artifacts.'
-                       % (total, ran, JUNIT_CENSUS['native'], JUNIT_CENSUS['skipped']), 100):
-            pb.text(8, line, color=GRAY)
-    pb.gap(6)
-    pb.text(12, 'Sections', bold=True)
-    _hdr_withheld = _hdr_pending = False
-    for letter, title, mf, _, _, tests in test_sections:
-        state = _section_state((letter, title, mf, None, None, tests))
-        is_new = ver_t(mf) > (7, 10, 0)
-        if state == 'withheld' and not _hdr_withheld:
-            pb.text(9, '  --- Skipped on this candidate (see JUnit for the gating reason) ---', bold=True, color=GRAY)
-            _hdr_withheld = True
-        elif state == 'pending' and not _hdr_pending:
-            pb.text(9, '  --- Pending (no firmware support yet) ---', bold=True, color=GRAY)
-            _hdr_pending = True
-        tag = ' [NEW]' if is_new else ''
-        p = sum(1 for t in tests if _lookup(results, t[1], t[2]) == 'pass')
-        if p == len(tests) and len(tests) > 0:
-            pb.text(8, f'  {letter}  {title}{tag} -- {p}/{len(tests)} passed', color=GREEN)
-        elif p > 0:
-            pb.text(8, f'  {letter}  {title}{tag} -- {p}/{len(tests)} passed')
-        else:
-            pb.text(8, f'  {letter}  {title}{tag} -- {len(tests)} tests', color=GRAY)
+    book.page(3)
+    book.title('What protects the wallet?')
+    if v717:
+        book.sub('Removing the PIN also turns off two erase protections')
+        book.text('A successful PIN removal disables the duress PIN (wipe code) and the failed PIN limit. '
+                  'Check that the confirmation discloses both consequences before approval. A successful '
+                  'protocol exchange alone cannot establish what a person saw.')
+        book.text('Verify the retry delay on real hardware. Emulator timing cannot establish the physical delay.', 10, True, _WARN)
+        book.sub('Consent and privacy')
+        book.text('Signing keys and viewing keys have different roles. Monero can export a private view '
+                  'key with consent. It can reveal transaction information. The spend key is separate. '
+                  'For private setup steps, a missing screen can be intentional. Read the test description.')
+    if products:
+        book.sub('Native tests by control')
+        book.table(['User action', 'Native suites'] + [p for p, _ in products],
+                   _control_rows(products), [40, 192, 414, 489][:2+len(products)])
+        book.text('Each value shows passes / collected records. A dash means this file has no matching '
+                  'records. These counts are already included in the product totals.', 10, False, _SLATE)
+    book.sub('Where to find the evidence')
+    book.text('Use the PDF bookmarks to open the relevant catalog section. The test identifier, method '
+              'and suite identify its source. Native tests measure firmware behavior. Emulator screenshots '
+              'record the rendered review, including repeated screens and requests for confirmation.')
 
-    # Render test sections (specs/device info moved to appendix after tests)
-    for letter, title, mf, background, user_flow, tests in test_sections:
-        pb.gap(10); pb.need(80)
-        tag = ' [NEW]' if ver_t(mf) > (7, 10, 0) else ''
-        pb.text(14, f'{letter}. {title}{tag}', bold=True)
-        pb.gap(2)
-        for line in _w(background, 95): pb.text(8, line)
-        pb.gap(3)
-        pb.text(9, 'User Flow', bold=True)
-        for line in user_flow: pb.text(7, line)
-        if not tests: continue
-        pb.gap(3)
-        p = sum(1 for t in tests if _lookup(results, t[1], t[2]) == 'pass')
-        f_count = sum(1 for t in tests if _lookup(results, t[1], t[2]) in ('fail','error'))
-        if p == len(tests):
-            pb.text(9, f'Tests: {p}/{len(tests)} -- ALL PASSED', bold=True, color=GREEN)
-        elif f_count > 0:
-            pb.text(9, f'Tests: {p}/{len(tests)} passed, {f_count} FAILED', bold=True, color=RED)
-        else:
-            pb.text(9, f'Tests: {len(tests)}', bold=True)
-        pb.gap(2)
-        for tid, mod, meth, title, ctx, scr in tests:
-            scr = _screens_for(fw_version, mod, meth, scr)
-            pb.need(50)
-            r = _lookup(results, mod, meth)
-            pb.check(9, f'{tid} {meth}', r)
-            pb.text(7, f'{title}  ({mod}.py)')
-            for cline in _w(_ctx_for(fw_version, ctx), 95): pb.text(7, cline)
-            # Embed OLED screenshots -- use _pick_best_frame for the primary image,
-            # then show up to 2 more frames for multi-screen flows (signing, swaps)
-            if screenshot_dir:
-                test_dir = os.path.join(screenshot_dir, mod.replace('test_',''), meth)
-                btn_files = sorted(f for f in os.listdir(test_dir) if f.startswith('btn')) if os.path.isdir(test_dir) else []
-                # Flagship who/what/why flows: show EVERY review screen in the
-                # order the user sees them, not a "best" thumbnail. This is the
-                # proof that the device decodes and displays the transaction.
-                if (mod, meth) in FULL_SEQUENCE_TESTS:
-                    shown = 0
-                    for f in btn_files:
-                        p = os.path.join(test_dir, f)
-                        lr = _frame_lit_ratio(p)
-                        if lr is None or lr < 0.02 or lr > 0.55:
-                            continue
-                        try:
-                            pb.need(55)
-                            pb.image(p, display_w=384, display_h=96)
-                            shown += 1
-                        except Exception:
-                            pass
-                    if shown:
-                        pb.text(6, f'({shown} OLED review screens, in order)', color=GRAY)
-                    elif scr:
-                        pb.text(7, f'OLED needed: {", ".join(scr)}', color=GRAY)
-                    pb.gap(3)
-                    continue
-                best = _pick_best_frame(test_dir, btn_files)
-                if best:
-                    # Show the best frame (most representative)
-                    try:
-                        pb.need(55)
-                        pb.image(best, display_w=384, display_h=96)
-                    except Exception:
-                        pass
-                    # For multi-screen tests, show up to 2 more meaningful frames.
-                    # setUp noise is already stripped at capture time; drop
-                    # blanks, generic cross-test chrome, and the `best` frame.
-                    extra = []
-                    for f in btn_files:
-                        p = os.path.join(test_dir, f)
-                        if p == best:
-                            continue
-                        r = _frame_lit_ratio(p)
-                        if (r is not None and 0.02 <= r <= 0.55 and
-                                _frame_hash(p) not in _GENERIC_FRAME_HASHES):
-                            extra.append(f)
-                    if not extra:
-                        # Every other frame is cross-test-shared. Outcome frames
-                        # that FOLLOW the best one (a blocked-gate screen after
-                        # the send preamble) are still this test's story — show
-                        # moderately-shared ones; frames in 8+ dirs are pure
-                        # chrome (policy toggles), and anything before `best`
-                        # is setup noise.
-                        seen_best = False
-                        for f in btn_files:
-                            p = os.path.join(test_dir, f)
-                            if p == best:
-                                seen_best = True
-                                continue
-                            if not seen_best:
-                                continue
-                            r = _frame_lit_ratio(p)
-                            if (r is not None and 0.02 <= r <= 0.55 and
-                                    _FRAME_DIR_COUNTS.get(_frame_hash(p), 1) < 8):
-                                extra.append(f)
-                    extra = extra[:2]
-                    for frame in extra:
-                        try:
-                            pb.need(55)
-                            pb.image(os.path.join(test_dir, frame), display_w=384, display_h=96)
-                        except Exception:
-                            pass
-                    if len(extra) + 1 < len(btn_files):
-                        pb.text(6, f'({len(btn_files)} OLED frames captured, showing {len(extra)+1})', color=GRAY)
-                elif scr:
-                    pb.text(7, f'OLED needed: {", ".join(scr)}', color=GRAY)
-            elif scr:
-                pb.text(7, f'OLED needed: {", ".join(scr)}', color=GRAY)
-            pb.gap(3)
+    book.page(4)
+    book.title('Find a review by action')
+    book.text('Each cell shows passed / skipped / failed or errored / missing catalog entries in that '
+              'product file. A missing record alone cannot establish support. Sections can share tests.', gap=8)
+    order = [('Set up and protect', 'C K AU I U D L'),
+             ('Check a recipient or request', 'J Q AB AN F SAFE TD EX V'),
+             ('Transfer, sign or exchange', 'B E R A P H M W G S T N Y Z XMR O')]
+    groups = {s[0]: s for s in sections}
+    extra = [k for k in groups if k != 'X' and not any(k in keys.split() for _, keys in order)]
+    if extra:
+        order.append(('Additional coverage', ' '.join(extra)))
+    sources = [(p, {(m, n): st for m, n, st, _ in records}) for p, records in products]
+    sources = sources or [(product, unique)]
+    for group, keys in order:
+        rows = []
+        for k in keys.split():
+            if k not in groups:
+                continue
+            _, title, _, _, _, tests = groups[k]
+            row = [k, title]
+            for p, outcomes in sources:
+                c = collections.Counter(outcomes.get((mod, name), '') for _, mod, name, *_ in tests)
+                row.append('%d / %d / %d / %d' % (c['pass'], c['skip'], c['fail']+c['error'], c['']))
+            rows.append(row)
+        if rows:
+            book.need(95)
+            book.sub(group)
+            book.table(['ID', 'Section'] + [p for p, _ in sources], rows, [40, 89, 360, 464][:2+len(sources)])
 
-    # Appendix: Device Specifications (after all test results)
-    if specs:
-        pb.gap(15)
-        pb.text(14, 'Appendix: Device Specifications', bold=True)
-        pb.gap(4)
-        for letter, title, mf, background, user_flow, tests in specs:
-            for line in _w(background, 95): pb.text(7, line)
-            pb.gap(2)
-            for line in user_flow: pb.text(6, line)
+    def section_detail(section, chapter):
+        k, title, _, background, flow, tests = section
+        book.page(chapter, k + '    ' + title)
+        book.title(k + '    ' + title)
+        book.text(background, 10, gap=6)
+        if k == 'XMR' and any(n == 'test_core_verifies_fresh_streamed_transactions'
+                              for _, _, n in skip_reasons):
+            book.text('The merged run skipped fresh transaction verification by Monero Core. '
+                      'Passing fixtures do not establish that Core accepted newly signed transactions.',
+                      10, True, _WARN, 5)
+        for line in flow:
+            if line.strip():
+                book.text(line, 9, False, _SLATE)
+            else:
+                book.y -= 4
+        book.y -= 10
+        for test in tests:
+            tid, mod, name, _, context, screens = test
+            key = mod, name
+            shown = files[key]
+            source = product
+            if mod == 'test_msg_bitcoin_only_variant' and len(products) > 1:
+                source = 'Bitcoin-only'
+                shown = []
+            text = _ctx_for(fw_version, context)
+            if len(ids[key]) > 1:
+                text += '  Also indexed as ' + ', '.join(t for t in ids[key] if t != tid) + '.'
+            if tid in ('EX25', 'EX27', 'EX34', 'EX38') and ver_ge(fw_version, '7.16.0'):
+                test = (tid, mod, name, 'Before 7.16  /  ' + test[3], context, screens)
+                text = 'Historical behavior only. ' + text
+            if unique[key] == 'skip':
+                reason = skip_reasons.get((source, mod, name))
+                text += '  Skipped. ' + (reason or 'No reason recorded for this entry.')
+            missing = unique[key] != 'skip' and not shown and _screens_for(fw_version, mod, name, screens)
+            book.case(test, unique[key], shown, text, missing, source)
 
-    pb.finish()
-    pdf.write(output_path)
-    assert passed + failed + skipped + missing == total, (
-        'catalog counts do not reconcile: %d+%d+%d+%d != %d'
-        % (passed, failed, skipped, missing, total))
-    print(f'{output_path}: fw={fw_version}, {len(active)} sections, {total} tests '
-          f'({passed} passed, {failed} failed, {skipped} skipped, {missing} pending)')
+    for _, keys in order:
+        for k in keys.split():
+            if k in groups:
+                section_detail(groups[k], 5)
+    book.page(6)
+    book.title('What remains unverified?')
+    book.text('A skip can reflect a retired feature, a product difference, a missing test fixture or a '
+              'coverage gap. The reasons below come from the product files. A skipped check contributes '
+              'no evidence that the behavior works.')
+    if supplemental:
+        book.sub('Separate full-firmware runs')
+        book.table(columns, [[name, *_counts(rows)] for name, rows in supplemental], xs)
+    for p, records in products:
+        reasons = collections.Counter(r or 'Reason unavailable' for _, _, s, r in records if s == 'skip')
+        if reasons:
+            book.need(85)
+            book.sub('%s    /    %d skipped' % (p, sum(reasons.values())))
+            book.table(['Checks', 'Reported reason'], [(n, reason) for reason, n in reasons.most_common()], [40, 111])
+    book.sub('Evidence boundaries')
+    book.text('An emulator capture does not prove physical OLED readability, hardware timing or persistence '
+              'across a real power failure. A passing vector does not certify the cryptographic implementation. '
+              'Keep the device qualification record and specialist review with the release decision.')
+    book.page(7)
+    book.title('Trace a result to its source')
+    book.text('The PDF indexes selected controls and historical regressions by test ID. '
+              'Open test-evidence.html offline to search all merged records by product, suite, status or test name. '
+              'Use the original XML files to reproduce the counts.' if products else
+              'No source XML was supplied. Only the catalog and available results appear here.')
+    if label:
+        book.sub('Build and generator identity')
+        for part in label.split(' | '):
+            book.text(part, 9, False, _SLATE, 3)
+    paths = [Path(junit_path)] if junit_path else []
+    if len(products) > 1:
+        paths.append(paths[0].with_name('junit-merged-bitcoin-only.xml'))
+    paths.extend(Path(path) for path in (isolated_junit, safe_junit) if path)
+    if paths:
+        book.sub('Input checksums    /    SHA-256')
+        for path in paths:
+            book.text(path.name, 9, True)
+            book.text(hashlib.sha256(path.read_bytes()).hexdigest(), 9, False, _SLATE, 4)
+    book.sub('Reading the walkthroughs')
+    book.text('Pass, skip, fail and error reflect the selected test record. Missing indicates no matching '
+              'result. Numbered images use the original numeric button index, including identical consecutive '
+              'frames. A test listed in two sections is counted once in the distinct catalog total.')
+    if len(products) > 1:
+        book.text('Section L uses Bitcoin-only results. Captures elsewhere are from Full firmware. '
+                  'No Full image substitutes for a missing Bitcoin-only capture.')
+    if 'X' in groups:
+        section_detail(groups['X'], 7)
+    book.finish()
+    book.pdf.write(output_path)
+
 
 def screenshot_filter(fw_version):
     """Return pytest -k expression for tests with non-empty screenshot expectations.
@@ -4332,6 +4347,7 @@ MUST_RUN_MODULES = {
     # loading regressed, all four would skip and the report would certify a
     # feature it never exercised.
     'test_msg_solana_lut_attestation': '7.15.0',
+    'test_msg_solana_two_step': '7.17.0',
     # Block 7b: every ERC-7730 runtime row in section EX is part of 7.15.
     'test_msg_ethereum_erc7730_runtime': '7.15.0',
     # Certified contacts: every row in section AB.
@@ -4352,6 +4368,7 @@ FULL_FEATURE_ONLY_MUST_RUN_MODULES = {
     'test_msg_monero_key_image',
     'test_msg_monero_sign_stream',
     'test_msg_ethereum_erc20_uniswap_liquidity',
+    'test_msg_solana_two_step',
     'test_msg_solana_lut_attestation',
     'test_msg_ethereum_erc7730_runtime',
     'test_msg_ethereum_certified_contacts',
@@ -4393,7 +4410,7 @@ def screenshot_audit(fw_version, screenshot_root, junit_path=None):
             if (mod, meth) in skipped:
                 continue
             d = _os.path.join(screenshot_root, mod.replace('test_', '', 1), meth)
-            pngs = ([f for f in _os.listdir(d) if f.endswith('.png')]
+            pngs = ([f for f in _os.listdir(d) if re.fullmatch(r'btn[0-9]+\.png', f)]
                     if _os.path.isdir(d) else [])
             if len(pngs) < len(scr):
                 missing.append((mod, meth, len(scr), len(pngs)))
@@ -4449,6 +4466,11 @@ def validate_junit(fw_version, results, variant='full',
             if status in ('fail', 'error'):
                 failures.append((tid, mod, meth, status))
                 continue
+            if mod in _DEVICE_PRODUCTS and ver_ge(fw_version, '7.17.0'):
+                if _DEVICE_PRODUCTS[mod] in ('both', variant) and status != 'pass':
+                    reason = 'skipped-but-required' if status == 'skip' else 'missing'
+                    failures.append((tid, mod, meth, reason))
+                continue
             capability = (_TEST_CAPABILITY.get((mod, meth)) or
                           _MODULE_CAPABILITY.get(mod))
             if capability in missing_capabilities:
@@ -4469,12 +4491,171 @@ def validate_junit(fw_version, results, variant='full',
     return (len(failures) == 0, failures)
 
 
+def write_explorer(path, junit_path, isolated_junit=None, safe_junit=None, build_label='', variant='full'):
+    """Write standalone HTML. Keep every JUnit record, including repeated tests."""
+    import json
+    import xml.etree.ElementTree as ET
+    from collections import Counter
+    from html import escape
+    from pathlib import Path
+
+    main = Path(junit_path)
+    btc = main.with_name('junit-merged-bitcoin-only.xml')
+    full = main.with_name('junit-merged.xml') if main == btc else main
+    if variant == 'bitcoin-only':
+        full, btc = None, main
+    if not main.is_file():
+        raise FileNotFoundError(main)
+    records, summary = [], []
+    for source, product, run in (
+            (full, 'Full', 'Merged'),
+            (btc, 'Bitcoin-only', 'Merged'),
+            (isolated_junit, 'Full', 'Isolated reviews'),
+            (safe_junit, 'Full', 'Safe recheck')):
+        if not source or not Path(source).is_file():
+            if run == 'Merged':
+                summary.append(f'<tr><th scope="row">{product}</th><td colspan="5">No XML supplied</td></tr>')
+            continue
+        counts, suites = Counter(), []
+        for event, item in ET.iterparse(source, events=('start', 'end')):
+            tag = item.tag.rsplit('}', 1)[-1]
+            if tag == 'testsuite':
+                if event == 'start':
+                    suites.append(item.get('name', ''))
+                else:
+                    suites.pop()
+            elif tag == 'testcase' and event == 'end':
+                cls, name = item.get('classname', ''), item.get('name', '')
+                suite = next((s for s in cls.split('.') if s.startswith('test_')),
+                             (suites and suites[-1]) or cls or 'Unnamed')
+                result, note = 'Passed', ''
+                for kind, label in [('failure', 'Failed'), ('error', 'Error'), ('skipped', 'Skipped')]:
+                    reason = next((c for c in item if c.tag.rsplit('}', 1)[-1] == kind), None)
+                    if reason is not None:
+                        result = label
+                        note = '\n'.join(dict.fromkeys(filter(None, (
+                            reason.get('message', ''), ''.join(reason.itertext()).strip()))))
+                        break
+                if result == 'Passed' and (
+                        item.get('status', 'run') != 'run' or item.get('result', 'completed') != 'completed'
+                        or item.get('disabled', 'false') not in ('false', '0') or 'DISABLED_' in cls + name):
+                    result, note = 'Skipped', 'Disabled or incomplete in JUnit'
+                counts[result] += 1
+                records.append([run, product, result, suite, cls, name, note, item.get('time', ''),
+                                ' / '.join(suites)])
+                item.clear()
+        title = product if run == 'Merged' else f'{product} · {run}'
+        summary.append(f'<tr><th scope="row">{title}<small>{escape(Path(source).name)}</small></th>'
+                       f'<td>{sum(counts.values()):,}</td>' + ''.join(
+                           f'<td>{counts[s]:,}</td>' for s in ('Passed', 'Skipped', 'Failed', 'Error')) + '</tr>')
+
+    # Never interpolate source strings into executable script or parse them as HTML.
+    payload = json.dumps(records, separators=(',', ':')).replace('<', r'\u003c')
+    payload = payload.replace('>', r'\u003e').replace('&', r'\u0026')
+    page = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>KeepKey firmware test evidence</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#112e47;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1140px;margin:auto;background:white;padding:clamp(16px,4vw,52px);border-top:6px solid #00746b}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;color:#00665e;font-size:14px;font-weight:650;gap:8px}
+h1{font-size:clamp(26px,4vw,40px);margin:16px 0 4px}p{margin:0 0 18px;max-width:78ch;color:#40596d}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #d5dfe5;vertical-align:top}
+thead{background:#112e47;color:white}.scroll{overflow:auto}.totals{min-width:560px;font-variant-numeric:tabular-nums}
+.totals td,.totals thead th:not(:first-child){text-align:right}small{display:block;color:#415e70;font-size:13px;font-weight:400}
+form{display:grid;grid-template-columns:2fr repeat(4,1fr) auto;align-items:end;gap:12px;margin:30px 0 14px}
+label{display:block;font-weight:600;font-size:14px;min-width:0}button,select,input{font:inherit;color:inherit;border:1px solid #758b9b;border-radius:5px;padding:9px;background:white;min-height:44px}
+select,input{width:100%;font-size:16px;font-weight:400;margin-top:4px}button{cursor:pointer;font-weight:600;color:#00665e}
+button:disabled{color:#566a78;background:#eff3f6;cursor:default}button:hover:enabled{background:#e3f6f3}
+:focus-visible{outline:3px solid #00746b;outline-offset:3px}nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0}
+output{margin-right:auto;font-weight:600}main{overflow-wrap:anywhere}.results{table-layout:fixed}.results th:nth-child(1){width:12%}
+.results th:nth-child(2){width:18%}.results th:nth-child(4){width:10%}.results td:last-child,.results th:last-child{text-align:right}
+code{font:600 14px/1.5 ui-monospace,monospace}.Passed{color:#00665e}.Skipped{color:#855000}.Error,.Failed{color:#a2263d}
+details{margin-top:5px;white-space:pre-wrap}summary{cursor:pointer;color:#00665e;font-weight:600}
+@media(max-width:900px){form{grid-template-columns:repeat(2,minmax(0,1fr))}.results{min-width:670px}output{width:100%}}
+</style></head>
+<body><main><header><span>KEEPKEY &nbsp; / &nbsp; FIRMWARE</span><span>""" + escape(str(build_label)) + """</span></header>
+<h1>Test evidence</h1>
+<p>Each row represents one JUnit record. Repeated tests count each time they appear.
+Isolated reviews and Safe rechecks are separate runs. Their results leave the merged counts unchanged.</p>
+<div class="scroll" role="region" aria-label="Source totals" tabindex="0"><table class="totals" aria-label="Records by source">
+<thead><tr><th>Product and source</th><th>Records</th><th>Passed</th><th>Skipped</th><th>Failed</th><th>Error</th></tr></thead>
+<tbody>""" + ''.join(summary) + """</tbody></table></div>
+<noscript>Enable JavaScript to search the records in this file. The totals above are available offline.</noscript>
+<form id="filters" role="search" autocomplete="off">
+<label>Search<input id="query" type="search" placeholder="Test, suite or reason"></label>
+<label>Run<select id="run"><option>Merged</option></select></label>
+<label>Product<select id="product"><option value="">All products</option></select></label>
+<label>Status<select id="status"><option value="">All statuses</option>
+<option>Passed</option><option>Skipped</option><option>Failed</option><option>Error</option></select></label>
+<label>Suite<select id="suite"><option value="">All suites</option></select></label>
+<button type="reset">Reset</button></form>
+<nav aria-label="Results pages"><output id="count" aria-live="polite"></output>
+<button id="prev">Previous</button><button id="next">Next</button></nav>
+<div class="scroll" role="region" aria-label="Test records" tabindex="0"><table class="results" aria-label="Filtered JUnit records">
+<thead><tr><th>Status</th><th>Product</th><th>Test and suite</th><th>Seconds</th></tr></thead>
+<tbody id="cases"></tbody></table></div>
+<script type="application/json" id="records">""" + payload + """</script>
+<script>
+'use strict';
+const get = id => document.getElementById(id), records = JSON.parse(get('records').textContent);
+const filters = ['run','product','status','suite'].map(get), size = 50;
+for (const i of [0,1,3]) {
+  for (const value of [...new Set(records.map(r => r[i]))].sort()) {
+    if (i !== 0 || value !== 'Merged') filters[i].add(new Option(value,value));
+  }
+}
+function add(parent,tag,text) {
+  const element = document.createElement(tag);
+  element.textContent = text; parent.appendChild(element); return element;
+}
+let start = 0, matches = [];
+function draw() {
+  const cases = get('cases'), total = matches.length, end = Math.min(start+size,total);
+  cases.textContent = '';
+  get('prev').disabled = !start; get('next').disabled = end >= total;
+  get('count').textContent = !total ? 'No matching records' : total === 1 ? '1 record' :
+    (start+1)+'–'+end+' of '+total.toLocaleString('en-US')+' records';
+  for (const [run,product,result,suite,cls,name,note,time,group] of matches.slice(start,end)) {
+    const row = cases.insertRow();
+    add(row.insertCell(),'strong',result).className = result;
+    add(add(row,'td',product),'small',run);
+    const cell = row.insertCell();
+    add(cell,'code',name || 'Unnamed test');
+    add(cell,'small',[group,cls].filter(Boolean).join(' · ') || suite);
+    if (note) {
+      const details = add(cell,'details','');
+      add(details,'summary','Reason').setAttribute('aria-label','Reason for '+name);
+      add(details,'span',note);
+    }
+    add(row,'td',time || '—');
+  }
+}
+function filter() {
+  const needle = get('query').value.trim().toLowerCase(), values = filters.map(f => f.value);
+  matches = records.filter(r => values.every((v,i) => !v || r[i] === v) &&
+    (!needle || r.join(' ').toLowerCase().includes(needle)));
+  start = 0; draw();
+}
+get('filters').oninput = filter;
+get('filters').onsubmit = event => { event.preventDefault(); filter(); };
+get('filters').onreset = () => setTimeout(filter,0);
+get('prev').onclick = () => { start -= size; draw(); };
+get('next').onclick = () => { start += size; draw(); };
+filter();
+</script></main></body></html>"""
+    Path(path).write_text(page, encoding='utf-8')
+
+
 def main():
     global SECTIONS
     p = argparse.ArgumentParser(description='KeepKey Firmware Test Report')
     p.add_argument('--output', default='test-report.pdf')
     p.add_argument('--fw-version', default=None)
     p.add_argument('--junit', default=None, help='JUnit XML for pass/fail results')
+    p.add_argument('--isolated-junit', help='Separate full-product review checks')
+    p.add_argument('--safe-junit', help='Separate Safe regression checks')
     p.add_argument('--screenshots', default=None, help='Directory with per-test OLED screenshots')
     p.add_argument('--screenshot-audit', metavar='SCREENSHOT_DIR',
                    help='exit 1 if any SECTIONS test that declared screens captured none')
@@ -4570,7 +4751,11 @@ def main():
     for (mod, meth), cap in _TEST_CAPABILITY.items():
         if cap in JUNIT_MISSING_CAPABILITIES:
             results.setdefault('%s::%s' % (mod, meth), 'skip')
-    render(args.output, fw, results, args.screenshots, variant=args.variant)
+    render(args.output, fw, results, args.screenshots, variant=args.variant,
+           junit_path=args.junit, isolated_junit=args.isolated_junit, safe_junit=args.safe_junit)
+    if args.junit:
+        write_explorer(Path(args.output).with_name('test-evidence.html'), args.junit,
+                       args.isolated_junit, args.safe_junit, os.environ.get('KK_BUILD_LABEL', ''), args.variant)
 
 if __name__ == '__main__':
     main()

@@ -193,6 +193,8 @@ CLASSIFICATION_VERIFIED = 1
 KEYID_DELEGATE = 0x80
 # The fee screen names the chain off mainnet (7.15 ethereum_transactionTitle).
 FEE_TITLE = "TX ON BASE"
+# Gas limit 200,000 times 10,000,000 wei per gas on all four calls.
+MAX_GAS = "up to 0.000002 ETH for gas?"
 # From 7.17 a recipient other than the signing account is marked, as an
 # ERC-7730 recipient is; the mark is the Recipient screen's second page.
 NOT_THIS_WALLET = "NOT this wallet"
@@ -220,13 +222,17 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
         return recorder.screens
 
     def assertScreens(self, screens, expected):
-        """Every screen, in order: title and full body. Nothing raw, nothing extra."""
+        """Check each review body and the final gas limit in screen order."""
         if len(screens) != len(expected):
             self.fail("%d screens, expected %d" % (len(screens), len(expected)))
         for i, (screen, (title, body)) in enumerate(zip(screens, expected)):
             if find_line(screen, title, TITLE_FONT) is None:
                 self.fail("screen %d title is not %r" % (i, title))
-            if body is not None and not shows(screen, body):
+            # The fee preamble varies with the call and firmware version.
+            # Its cap and denomination fit together on the last line.
+            matches = (find_line(screen, body) is not None if title == FEE_TITLE
+                       else shows(screen, body))
+            if not matches:
                 self.fail("screen %d (%s) does not show %r" % (i, title, body))
 
     def test_unlimited_approve_to_permit2_names_uniswap_and_the_limit(self):
@@ -239,11 +245,11 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
             ("UNISWAP", "Let the Uniswap approval contract spend up to UNLIMITED "
                         "USDC for trades you sign"),
             ("LIMITS", "Can spend up to\nUNLIMITED USDC"),
-            ("CONTRACT", None),
-            ("SPENDER", None),
+            ("CONTRACT", "approve\n0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"),
+            ("SPENDER", "0x000000000022D473030F116dDEE9F6B43aC78BA3"),
             ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
                                   "certified by KeepKey"),
-            (FEE_TITLE, None),
+            (FEE_TITLE, MAX_GAS),
         ])
 
     def test_real_base_swap_reads_as_swap_with_limits_and_allowance(self):
@@ -252,14 +258,15 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
             ("UNISWAP", "Swap 23 USDC for at least 0.045904 USDbC"),
             ("LIMITS", "You spend\n23 USDC"),
             ("LIMITS", "Output at least\n0.045904 USDbC"),
-            ("RECIPIENT", None),
+            ("RECIPIENT", "Output goes to\n"
+                          "0xB0712964dDbAa3430dC0637F1ee4dD19279829e9"),
             ("RECIPIENT", NOT_THIS_WALLET),
             ("ALLOWANCE", "This router may spend up to UNLIMITED USDC until "
                           "2026-11-02 UTC"),
-            ("CONTRACT", None),
+            ("CONTRACT", "execute\n0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD"),
             ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
                                   "certified by KeepKey"),
-            (FEE_TITLE, None),
+            (FEE_TITLE, MAX_GAS),
         ])
 
     def swapThenFee(self, review):
@@ -267,8 +274,8 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
         7.17 the fee screen follows it as the final confirm; 7.16.0 asked the
         fee first."""
         if self.firmware_at_least("7.17.0"):
-            return review + [(FEE_TITLE, None)]
-        return [(FEE_TITLE, None)] + review
+            return review + [(FEE_TITLE, MAX_GAS)]
+        return [(FEE_TITLE, MAX_GAS)] + review
 
     def test_token_to_eth_past_the_first_chunk_is_reviewed_after_the_last_byte(self):
         self.assertGreater(len(USDC_TO_ETH_CALLDATA), 1024)
@@ -277,10 +284,12 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
             ("UNISWAP", "Swap 26.907974 USDC for at least 0.00984050230885008 ETH"),
             ("LIMITS", "You spend\n26.907974 USDC"),
             ("LIMITS", "Output at least\n0.00984050230885008 ETH"),
-            ("RECIPIENT", None),
+            ("RECIPIENT", "Output goes to\n"
+                          "0x8212891AcE49f6dD4A5951f287b93A9C970ee474"),
             ("RECIPIENT", NOT_THIS_WALLET),
-            ("ALLOWANCE", None),
-            ("CONTRACT", None),
+            ("ALLOWANCE", "This router may spend up to UNLIMITED USDC until "
+                          "2026-11-03 UTC"),
+            ("CONTRACT", "execute\n0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40"),
             ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
                                   "certified by KeepKey"),
         ]))
