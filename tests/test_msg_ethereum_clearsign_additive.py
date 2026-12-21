@@ -36,7 +36,6 @@ covers cancel-clears-metadata. None of them proves the raw review FOLLOWS a
 SUCCESSFUL decode.
 """
 
-import time
 import unittest
 
 try:
@@ -99,11 +98,6 @@ class ScreenRecorder(object):
     exactly as they do in every other test.
     """
 
-    # The firmware emits ButtonRequest immediately before drawing; the same
-    # settle used by the screenshot path (client.SCREENSHOT_SETTLE_SECONDS)
-    # keeps a half-drawn frame out of the comparison.
-    SETTLE = 0.3
-
     def __init__(self, client):
         self.client = client
         self.frames = []  # list of (ButtonRequestType, 2048-byte layout)
@@ -112,9 +106,9 @@ class ScreenRecorder(object):
         original = self.client.callback_ButtonRequest
 
         def record(msg):
-            time.sleep(self.SETTLE)
-            self.frames.append((msg.code, bytes(self.client.debug.read_layout())))
-            return original(msg)
+            layout = self.client._read_oled_after_settle()
+            self.frames.append((msg.code, layout))
+            return original(msg, layout=layout)
 
         # Instance attribute shadows the bound method; client.call() resolves
         # the handler with getattr(self, 'callback_ButtonRequest').

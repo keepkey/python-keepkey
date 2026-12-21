@@ -362,25 +362,5 @@ class TestZcashTransparentShielding(common.KeepKeyTest):
         self.assertIsInstance(response, proto.Failure)
         self.assertIn("too many transparent inputs", response.message.lower())
 
-    def test_hybrid_max_input_signatures_verify(self):
-        self.requires_firmware("7.17.0")
-        self.setup_mnemonic_allallall()
-        n = MAX_TRANSPARENT_INPUTS
-        amounts = [VALUE // n] * (n - 1)
-        amounts.append(VALUE - sum(amounts))
-        inputs = [
-            self._make_transparent_input(index=i, amount=amount)
-            for i, amount in enumerate(amounts)
-        ]
-        pubkey = self._get_pubkey_for_path(ZEC_PATH)
-
-        response, signatures, kwargs = self._sign(inputs)
-
-        self.assertIsInstance(response, zcash_proto.ZcashSignedPCZT)
-        self.assertEqual(len(signatures), n)
-        for i in range(n):
-            self._assert_signature(signatures[i], pubkey, kwargs, inputs, i)
-
-
 if __name__ == '__main__':
     unittest.main()

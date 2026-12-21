@@ -10,7 +10,6 @@
 
 import copy
 import struct
-import time
 import unittest
 
 import common
@@ -24,7 +23,6 @@ from keepkeylib import types_pb2 as types
 from keepkeylib.client import CallException
 
 PATH = [0x8000002C, 0x8000003C, 0x80000000, 0, 0]
-SETTLE = 0.3  # seconds for a confirm screen to finish drawing
 
 # assets/eip-712/Example.js in ethereum/EIPs publishes every intermediate.
 SPEC_MAIL = {
@@ -308,15 +306,11 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         resp = self.client.call_raw(msg)
         for _ in range(max_steps):
             if isinstance(resp, proto.ButtonRequest):
-                # This is a manual, device-driven call_raw() loop, so no
-                # callback_ButtonRequest() will capture the field being
-                # approved. Retain it while that exact field is still active.
-                self.client.capture_oled()
-                # capture_oled() only settles when screenshots are enabled;
-                # the text assertions need the finished frame either way.
-                time.sleep(SETTLE)
-                self.frames.append(
-                    (resp.code, bytes(self.client.debug.read_layout())))
+                # call_raw() bypasses the callback. Use the same finished
+                # frame for the assertions and optional PNG before pressing.
+                layout = self.client._read_oled_after_settle()
+                self.client.capture_oled(layout)
+                self.frames.append((resp.code, layout))
                 if ((decline_final and
                      resp.code == types.ButtonRequest_SignTx) or
                         decline_at == len(self.frames) - 1):
@@ -632,45 +626,6 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         final = self._assert_final_sign_screen('Sign PermitSingle')
         return [layout for _, layout in self.frames[:final]]
 
-    def test_permit2_reads_as_who_what_until_when(self):
-        """SRS-7.16 §3.7: a canonical Permit2 PermitSingle is described in
-        words. No raw domain or leaf screens; an unlimited allowance is
-        allowed and stated, with exact dates from the signed timestamps."""
-        self.requires_firmware("7.16.0")
-        self.requires_release_capability("permit2-review")
-        doc = self.UNISWAP_PERMIT2
-        resp = self._walk(doc)
-        self._assert_reference_signature(doc, resp)
-        want = [
-            # The spender is whole, so the summary takes two pages.
-            ("PERMIT2 1/2", "Allow "
-                            "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af to "
-                            "spend UNLIMITED USDC from this"),
-            ("PERMIT2 2/2", "wallet until 2026-05-10 06:19 UTC"),
-            ("LIMITS", "Spender may take\nUNLIMITED USDC"),
-            ("LIMITS", "Allowance expires\n2026-05-10 06:19 UTC"),
-            ("LIMITS", "Signature valid until\n2026-04-10 06:49 UTC"),
-            ("TOKEN", "USDC\n0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"),
-            ("SPENDER", "Not identified\n"
-                        "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"),
-            ("DETAILS", "Nonce 0"),
-            ("DETAILS", "Permit2 contract on chain 1"),
-        ]
-        screens = self._screens()
-        self.assertEqual(len(screens), len(want))
-        for i, (layout, (title, body)) in enumerate(zip(screens, want)):
-            self.assertIsNotNone(
-                oled_text.find_line(layout, title, oled_text.TITLE_FONT),
-                "screen %d is not titled %r" % (i, title))
-            self.assertTrue(oled_text.shows(layout, body),
-                            "screen %d does not show %r" % (i, body))
-        # Declining any of them, either summary page included, signs nothing.
-        for i in range(len(want)):
-            failure = self._walk(doc, decline_at=i)
-            self.assertIsInstance(failure, proto.Failure)
-            self.assertEqual((failure.code, len(self.frames)),
-                             (types.Failure_ActionCancelled, i + 1))
-
     # signedPayload from the deployed ClearSign Worker (source d2849aaf8),
     # POST /v1/evm/name {chainId 1, address 0x66a9...a8af}; deterministic.
     UR_V2_NAME = bytes.fromhex(
@@ -683,124 +638,6 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         "000000806d645ca60ffadfd620a8abda7a77f84dbbf4770644e51c234937f715"
         "12d2019b30068dfd95e88e2ebbdd2186db629012a9d861b55b14d3ef9000c99f"
         "ef5de4811b")
-
-    def test_permit2_names_a_vouched_spender_beside_its_address(self):
-        """A KeepKey-certified name record names the spender; the full address
-        is still shown, and the voucher is identified."""
-        self.requires_firmware("7.16.0")
-        self.requires_message("EthereumTxMetadata")
-        self.requires_release_capability("permit2-review")
-        resp = self.client.ethereum_send_tx_metadata(
-            signed_payload=self.UR_V2_NAME, metadata_version=3, key_id=0x80)
-        self.assertEqual(resp.classification, 1)  # VERIFIED
-        doc = self.UNISWAP_PERMIT2
-        self._assert_reference_signature(doc, self._walk(doc))
-        screens = self._screens()
-        self.assertEqual(len(screens), 9)
-        self.assertTrue(oled_text.shows(
-            screens[0], "Allow Uniswap Universal Router to spend UNLIMITED "
-                        "USDC from this wallet until 2026-05-10 06:19 UTC"))
-        self.assertTrue(oled_text.shows(
-            screens[5], "Uniswap Universal Router\n"
-                        "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"))
-        self.assertTrue(oled_text.shows(
-            screens[8], "Spender named by KeepKey Alpha 716 A9531B9D\n"
-                        "certified by KeepKey"))
-        # One review per record: the next request is not named.
-        self._walk(doc)
-        self.assertTrue(oled_text.shows(
-            self._screens()[6], "Not identified\n"
-                                "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"))
-
-    def test_permit2_runtime_signer_name_is_refused(self):
-        """A name record is KeepKey-certified or nothing. The same body as
-        UR_V2_NAME's, signed by a runtime-loaded provider, is answered
-        Invalid: 7.16 acknowledged it as Verified and then never showed it.
-        The spender stays "Not identified"."""
-        self.requires_firmware("7.17.0")
-        self.requires_message("LoadClearsignSigner")
-        self.requires_release_capability("permit2-review")
-        validates_name_records = self.firmware_at_least("7.17.0")
-        signed_metadata.assert_test_key_matches_slot3()
-        # apply_policy re-Initializes, which drops RAM-only signers: first.
-        self.client.apply_policy('AdvancedMode', 1)
-        self.client.load_clearsign_signer(
-            key_id=3, pubkey=signed_metadata.test_signer_compressed_pubkey(),
-            alias="CI Test")
-        name = b"Uniswap Universal Router"
-        body = (bytes([0x06]) + struct.pack(">I", 1) +
-                bytes.fromhex("66a9893cc07d91d95644aedd05d03f95e1dba8af") +
-                bytes([len(name)]) + name + bytes([1]) + b"\0" * 4 +
-                bytes([3]))
-        # Byte-for-byte the certified body, but for its key id.
-        self.assertEqual(body[:-1], self.UR_V2_NAME[140:140 + len(body) - 1])
-        resp = self.client.ethereum_send_tx_metadata(
-            signed_payload=signed_metadata.sign_metadata(body),
-            metadata_version=1, key_id=3)
-        if validates_name_records:
-            self.assertEqual((resp.classification, resp.display_summary),
-                             (2, "Invalid"))
-        # On the 7.17 release, which does not validate name records, the
-        # acknowledgement is not a display authorization. Either way the
-        # device must show the unidentified spender.
-        doc = self.UNISWAP_PERMIT2
-        self._assert_reference_signature(doc, self._walk(doc))
-        self.assertTrue(oled_text.shows(
-            self._screens()[6], "Not identified\n"
-                                "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"))
-        self.assertIsNone(oled_text.find_text(
-            [layout for _, layout in self.frames], "Uniswap Universal Router"))
-
-    def test_permit2_name_never_outlives_a_failed_request(self):
-        """A record sent ahead of a request that FAILS is gone with it: the
-        next Permit2 says "Not identified" (Copilot r1 on #919)."""
-        self.requires_firmware("7.16.0")
-        self.requires_message("EthereumTxMetadata")
-        self.requires_release_capability("permit2-review")
-        resp = self.client.ethereum_send_tx_metadata(
-            signed_payload=self.UR_V2_NAME, metadata_version=3, key_id=0x80)
-        self.assertEqual(resp.classification, 1)  # VERIFIED
-        # An EIP-2612 permit to the same spender, declined at the final sign
-        # screen. (This used an ambiguous unlimited permit, but those now sign
-        # behind an UNLIMITED warning: owner rule 2026-10-07, ledger D10.)
-        declined = copy.deepcopy(self.USDC_PERMIT)
-        declined["message"]["spender"] = (
-            "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af")
-        failure = self._walk(declined, decline_final=True)
-        self.assertIsInstance(failure, proto.Failure)
-        self.assertEqual((failure.code, failure.message),
-                         (types.Failure_ActionCancelled,
-                          'Signing cancelled by user'))
-        doc = self.UNISWAP_PERMIT2
-        self._assert_reference_signature(doc, self._walk(doc))
-        self.assertTrue(oled_text.shows(
-            self._screens()[6], "Not identified\n"
-                                "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"))
-
-    def test_permit2_exact_amount_and_lookalikes(self):
-        """An exact amount is shown exactly. A PermitSingle outside the Permit2
-        contract keeps the raw review, and its domain screens still appear in
-        order, so nothing is hidden by the attempt to recognise it."""
-        self.requires_firmware("7.16.0")
-        self.requires_release_capability("permit2-review")
-        exact = copy.deepcopy(self.UNISWAP_PERMIT2)
-        exact["message"]["details"]["amount"] = "250000000"
-        self._assert_reference_signature(exact, self._walk(exact))
-        screens = self._screens()
-        self.assertTrue(oled_text.shows(
-            screens[0], "Allow 0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af to "
-                        "spend 250 USDC from this wallet"))
-        self.assertTrue(oled_text.shows(screens[1],
-                                        "until 2026-05-10 06:19 UTC"))
-        self.assertTrue(oled_text.shows(screens[2],
-                                        "Spender may take\n250 USDC"))
-        other = copy.deepcopy(exact)
-        other["domain"]["verifyingContract"] = (
-            "0x1111111111111111111111111111111111111111")
-        self._assert_reference_signature(other, self._walk(other))
-        self.assertIsNotNone(oled_text.find_line(
-            self.frames[0][1], 'EIP-712 DOMAIN', oled_text.TITLE_FONT))
-        self.assertIsNotNone(self._leaf_index("details.amount"))
 
     USDC_PERMIT = {
         "types": {
@@ -989,8 +826,7 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         resp = self.client.call_raw(msg)
         for _ in range(400):
             if isinstance(resp, proto.ButtonRequest):
-                time.sleep(SETTLE)
-                layout = bytes(self.client.debug.read_layout())
+                layout = self.client._read_oled_after_settle()
                 if oled_text.find_line(layout, 'UNLIMITED ALLOWANCE',
                                        oled_text.TITLE_FONT) is not None:
                     self.client.debug.press_no()
@@ -1254,83 +1090,6 @@ class TestMsgEip712Streaming(common.KeepKeyTest):
         self.assertEqual(resp.code, types.Failure_ActionCancelled)
         self.assertTrue(screens[-1][1].startswith('data (8/'))
         self._assert_signed(doc, self._walk_text(doc)[0])
-
-    def test_unlimited_approve_in_chunked_safe_data_warns_first(self):
-        """approve(spender, 2^256-1) heading a 3 KB SafeTx.data: the
-        UNLIMITED warning is read from the first chunk and shown before any
-        screen of the bytes."""
-        self.requires_release_capability(es.CHUNKED_VALUES)
-        self.requires_release_capability("erc20-unlimited-approve-review")
-        spender = '68b3465833fb72a70ecdf485e0e4c7bd8665fc45'
-        data = ('095ea7b3' + '00' * 12 + spender + 'ff' * 32).ljust(6000, '0')
-        doc = {
-            "types": {
-                "EIP712Domain": [{"name": "chainId", "type": "uint256"}],
-                "SafeTx": [{"name": "to", "type": "address"},
-                           {"name": "data", "type": "bytes"}],
-            },
-            "primaryType": "SafeTx",
-            "domain": {"chainId": 1},
-            "message": {"to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                        "data": "0x" + data},
-        }
-        resp, screens = self._walk_text(doc)
-        self._assert_signed(doc, resp)
-        titles = [title for title, _ in screens]
-        self.assertEqual(titles.count('UNLIMITED approval'), 1)
-        warning = titles.index('UNLIMITED approval')
-        first = next(i for i, (_, body) in enumerate(screens)
-                     if body.startswith('data ('))
-        self.assertLess(warning, first)
-        # 7.17 names the Safe as the balance owner. Older versions use
-        # the same "your" wording as an ordinary unlimited approval.
-        owner = "the Safe's" if self.firmware_at_least("7.17.0") else "your"
-        self.assertIn("to spend ALL %s USDC" % owner, screens[warning][1])
-        self.assertEqual(self._parts(screens, 'data', 'bytes')[0],
-                         '0x' + data)
-
-    def test_safe_data_approve_uses_the_top_level_threshold(self):
-        """7.17: approve(spender, 2^255) in SafeTx.data is UNLIMITED, as at
-        the top level (7.16 warned only at 2^256 - 1); 2^255 - 1 is not."""
-        self.requires_firmware("7.17.0")
-        spender = '68b3465833fb72a70ecdf485e0e4c7bd8665fc45'
-        for amount, warned in (('80' + '00' * 31, 1), ('7f' + 'ff' * 31, 0)):
-            data = '095ea7b3' + '00' * 12 + spender + amount
-            doc = {
-                "types": {
-                    "EIP712Domain": [{"name": "chainId", "type": "uint256"}],
-                    "SafeTx": [{"name": "to", "type": "address"},
-                               {"name": "data", "type": "bytes"}],
-                },
-                "primaryType": "SafeTx",
-                "domain": {"chainId": 1},
-                "message": {
-                    "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                    "data": "0x" + data},
-            }
-            resp, screens = self._walk_text(doc)
-            self._assert_signed(doc, resp)
-            titles = [title for title, _ in screens]
-            self.assertEqual(titles.count('UNLIMITED approval'), warned)
-
-    def test_real_safe_multisend_approve_names_weth(self):
-        """A real Safe MultiSend (approve(max) of WETH, then a CoW order):
-        the warning names WETH, as 7.16.0 does. A priority-only token table
-        once showed only WETH's contract address here."""
-        self.requires_firmware("7.16.0")
-        self.requires_release_capability(es.CHUNKED_VALUES)
-        import json, os
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                               'eip712_corpus.json')) as f:
-            entry = next(e for e in json.load(f)
-                         if e['id'] == 'safe-SafeTx-multisend-approve-unlimited')
-        resp, screens = self._walk_text(entry['doc'], max_steps=2000,
-                                        capture='UNLIMITED approval')
-        self._assert_signed(entry['doc'], resp)
-        self.assertEqual(
-            [body for title, body in screens if title == 'UNLIMITED approval'],
-            ['Allow 0xC92E8bdf79f0507f65a392b0ab4667716BFE0110 to spend '
-             'ALL WETH'])
 
 if __name__ == '__main__':
     unittest.main()

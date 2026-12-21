@@ -81,10 +81,9 @@ NOT_OMNI = b'p' + OMNI_SIMPLE_SEND[1:]
 # only be the message type being absent, never a path rejection.
 BIP44_PATH = [2147483692, 2147483708, 2147483648, 0, 0]
 
-# Matches client.SCREENSHOT_SETTLE_SECONDS. The firmware writes ButtonRequest
-# immediately BEFORE drawing, so read_layout() must be given time to settle or
-# it returns the previous screen.
-BUTTON_RENDER_SETTLE_SECONDS = 0.5
+# The home logo fades in over 21 frames. Fast confirmation reads can
+# agree on an intermediate shade of that animation.
+HOME_POLL_SECONDS = 0.5
 
 
 def lit_pixels(layout):
@@ -133,13 +132,10 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
         original = self.client.callback_ButtonRequest
 
         def capture(msg):
-            # Unconditional settle, unlike client.callback_ButtonRequest's
-            # SCREENSHOT-gated sleep: these are structural assertions that must
-            # hold on every run, not just screenshot runs.
-            time.sleep(BUTTON_RENDER_SETTLE_SECONDS)
-            self.screens.append((msg.code, self.client.debug.read_layout()))
+            layout = self.client._read_oled_after_settle()
+            self.screens.append((msg.code, layout))
             self.client.button = (self.refuse_on != len(self.screens))
-            return original(msg)
+            return original(msg, layout=layout)
 
         self.client.callback_ButtonRequest = capture
 
@@ -192,7 +188,7 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
         """
         layout = bytes(self.client.debug.read_layout())
         for _ in range(20):
-            time.sleep(BUTTON_RENDER_SETTLE_SECONDS)
+            time.sleep(HOME_POLL_SECONDS)
             current = bytes(self.client.debug.read_layout())
             if current == layout:
                 return layout
@@ -371,8 +367,7 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
                 self._assert_handler_present(name, resp)
 
         if bitcoin_only:
-            time.sleep(BUTTON_RENDER_SETTLE_SECONDS)
-            home_after = self.client.debug.read_layout()
+            home_after = self._settled_layout()
             self.assertEqual(bytes(home_before), bytes(home_after))
 
         # The device is still usable after all of that: a refusal must not

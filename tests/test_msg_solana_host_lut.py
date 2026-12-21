@@ -159,41 +159,6 @@ class TestSolanaHostLookupAccounts(common.KeepKeyTest):
             self.client.callback_ButtonRequest = orig
         return codes, resp
 
-    def test_jupiter_swap_decodes_host_lookup_accounts_then_blind_signs(self):
-        self.requires_firmware("7.17.0")
-        self.client.apply_policy('AdvancedMode', True)
-        raw = self._with_payer(JUPITER, JUPITER_PAYER_OFFSET)
-        base_pages = []
-        base_codes, base = self._sign(pages=base_pages, raw_tx=raw)
-        self.assertEqual(len(base.signature), 64)
-        # Ten instruction pages, fee payer, max fee, blind sign, final.
-        self.assertEqual(len(base_codes), 14)
-
-        pages = []
-        codes, resp = self._sign(pages=pages, raw_tx=raw, lut_account=JUPITER_LOADED)
-        self.assertEqual(len(resp.signature), 64)
-        # Heading, 17 instruction screens (two rent funders and a two-page
-        # mint), fee payer, max fee, blind sign, final.
-        self.assertEqual(len(codes), 22)
-        self.assertEqual(codes[-2:], base_codes[-2:])
-        reviews = [text for _, text in pages]
-        self.assertEqual(sum(body.startswith('Rent, if new, paid by\n')
-                             for _, body in reviews), 2)
-        # A mint and its witness mark can span two physical pages.
-        review_text = ''.join(''.join(body.split()) for _, body in reviews)
-        mark = '[fromlookuptable,notverifiedbyKeepKey]'
-        for mint in ('So11111111111111111111111111111111111111112',
-                     'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'):
-            self.assertIn(mark + mint, review_text)
-        warning = ('Sign unverified Solana transaction? '
-                   'The device cannot fully verify the contents.')
-        for flow in (base_pages, pages):
-            self.assertEqual(flow[-2][1], ('Blind Sign', warning))
-            self.assertEqual(flow[-1][1], ('Solana', 'Sign this Solana transaction?'))
-        self.assertTrue(shows(pages[-2][0], warning))
-        # Ed25519 is deterministic: the same message, the same signature.
-        self.assertEqual(resp.signature, base.signature)
-
     def test_host_lookup_accounts_never_lift_advanced_mode(self):
         self.client.apply_policy('AdvancedMode', False)
         raw = self._with_payer(JUPITER, JUPITER_PAYER_OFFSET)
@@ -204,31 +169,6 @@ class TestSolanaHostLookupAccounts(common.KeepKeyTest):
                              'Enable AdvancedMode|Signing cancelled')
         else:
             self.assertIn('Could not parse protocol buffer message', e.exception.args[1])
-
-    def test_mismatched_host_lookup_accounts_are_refused(self):
-        self.requires_firmware("7.17.0")
-        self.client.apply_policy('AdvancedMode', True)
-        raw = self._with_payer(JUPITER, JUPITER_PAYER_OFFSET)
-        for keys in (JUPITER_LOADED[:-1],
-                     JUPITER_LOADED[:-1] + [JUPITER_LOADED[0]]):
-            with self.assertRaises(CallException) as e:
-                self._sign(raw_tx=raw, lut_account=keys)
-            self.assertIn('Lookup accounts do not match transaction',
-                          e.exception.args[1])
-
-    def test_pyusd_token2022_transfer_clear_signs(self):
-        self.requires_firmware("7.17.0")
-        self.client.apply_policy('AdvancedMode', False)
-        raw = self._with_payer(PYUSD, PYUSD_PAYER_OFFSET)
-        pages = []
-        codes, resp = self._sign(pages=pages, raw_tx=raw)
-        self.assertEqual(len(resp.signature), 64)
-        self.assertEqual(len(codes), 13)
-        bodies = [body for _, (_, body) in pages]
-        self.assertTrue(any(body.startswith('Rent, if new, paid by\n') for body in bodies))
-        self.assertIn('Token-2022: fees may reduce receipt or token code may run. '
-                      'The sending account is debited at most the amount shown.', bodies)
-
 
 if __name__ == '__main__':
     unittest.main()

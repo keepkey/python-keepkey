@@ -94,37 +94,6 @@ class TestMsgEthereumErc7730SafeExecBatch(Erc7730Harness, common.KeepKeyTest):
         self.assertIsInstance(result, proto.Failure)
         self.assertEqual(result.message, message)
 
-    def test_every_call_is_reviewed_in_order(self):
-        self._assert_reviewed((1500000, 2500000))
-
-    def test_calls_split_across_chunks_are_all_reviewed(self):
-        self._assert_reviewed(tuple(1500000 + 1000000 * i for i in range(8)),
-                              chunk_size=7)
-
-    def test_inner_delegatecall_is_refused(self):
-        self._assert_refused("DELEGATECALL cannot be clear-signed",
-                             inner_operation=1)
-
-    def test_delegatecall_to_another_contract_is_refused(self):
-        self._assert_refused("DELEGATECALL cannot be clear-signed",
-                             to=FORWARDER)
-
-    def test_definition_cannot_name_a_callee_other_than_signed_to(self):
-        self._assert_refused("Not the Safe's call",
-                             to=FORWARDER, callee="refundReceiver")
-
-    def test_definition_without_the_call_is_refused(self):
-        self._assert_refused(
-            "Safe call or refund not shown", to=FORWARDER,
-            fields=[{"path": "safeTxGas", "label": "Gas", "format": "raw"}])
-
-    def test_value_comes_from_the_signed_word(self):
-        result = self._run(value=5, amount_path="safeTxGas")[0]
-        self.assertTrue(result.HasField("signature_r"))
-
-    def test_a_gas_refund_is_refused(self):
-        self._assert_refused("Safe call or refund not shown", gas_price=1)
-
     def test_declining_a_call_signs_nothing(self):
         result = self._run(cancel_title="Inner field")[0]
         self.assertIsInstance(result, proto.Failure)

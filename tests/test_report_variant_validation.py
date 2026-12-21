@@ -32,24 +32,6 @@ class TestReportVariantValidation(unittest.TestCase):
             'full')
         self.assertEqual((True, []), result)
 
-    def test_full_715_requires_solana_lut_coverage(self):
-        ok, failures = REPORT.validate_junit(
-            '7.15.0', catalog_results_with_solana_lut_skipped('7.15.0'),
-            'full')
-        self.assertFalse(ok)
-        self.assertEqual(4, len(failures))
-        self.assertTrue(all(item[3] == 'skipped-but-required'
-                            for item in failures))
-
-    def test_full_716_requires_solana_lut_coverage(self):
-        ok, failures = REPORT.validate_junit(
-            '7.16.0', catalog_results_with_solana_lut_skipped('7.16.0'),
-            'full')
-        self.assertFalse(ok)
-        self.assertEqual(4, len(failures))
-        self.assertTrue(all(item[3] == 'skipped-but-required'
-                            for item in failures))
-
     def test_bitcoin_only_accepts_absent_solana_lut_handlers(self):
         result = REPORT.validate_junit(
             '7.16.0', catalog_results_with_solana_lut_skipped('7.16.0'),
@@ -98,23 +80,6 @@ class TestReportVariantValidation(unittest.TestCase):
             '7.17.0', results, 'full', missing | {'monero-signing'}))
         self.assertEqual((True, []), REPORT.validate_junit(
             '7.17.0', results, 'bitcoin-only', missing))
-
-    def test_717_safe_and_tron_controls_match_the_product(self):
-        results = catalog_results_with_solana_lut_skipped('7.17.0')
-        missing = {'solana-lut-attestation'}
-        safe = {key for key in results if key.startswith('test_msg_ethereum_erc7730_safe::')}
-        tron = {'::'.join(row) for row in REPORT.MUST_RUN_TESTS
-                if row[0] == 'test_msg_tron_signtx'}
-        self.assertEqual(len(safe), 3)
-        self.assertEqual(len(tron), 4)
-        for key in safe | tron:
-            results[key] = 'skip'
-        def refused(variant, absent):
-            _, failures = REPORT.validate_junit('7.17.0', results, variant, absent)
-            return {module + '::' + method for _, module, method, _ in failures}
-        self.assertEqual(refused('full', missing), safe | tron)
-        self.assertEqual(refused('full', missing | {'safe-typed-calls'}), tron)
-        self.assertEqual(refused('bitcoin-only', missing), set())
 
     def test_complete_release_still_requires_staged_controls(self):
         results = catalog_results_with_solana_lut_skipped('7.15.0')

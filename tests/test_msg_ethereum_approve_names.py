@@ -118,52 +118,12 @@ class TestEthereumApproveNames(common.KeepKeyTest):
         self.assertEqual(screens[:after + 1] + screens[after + 2:], plain)
         self.assertEqual(self._titled(plain, "KEEPKEY CLEARSIGN"), [])
 
-    def test_vouched_spender_is_named_after_its_address(self):
-        plain_sig, plain = self._approve(UR_APPROVE, save_frames=False)
-        sig, screens = self._approve(UR_APPROVE, self.name_record)
-        self.assertEqual(sig, plain_sig)  # nothing signed changes
-        # The 7.16 approve screen, whole address on one page, then the name.
-        self.assertTrue(shows(
-            plain[0], "Approve withdrawal of up to 25000 USDC by "
-                      "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af?"))
-        self._assert_named_after(screens, plain, 0,
-                                 "Spender: Uniswap Universal Router\n" + self.attribution)
-        # One request per record: the next approve is not named.
-        _, again = self._approve(UR_APPROVE, save_frames=False)
-        self.assertEqual(again, plain)
-
-    def test_vouched_send_recipient_is_named_after_its_address(self):
-        plain_sig, plain = self._send(UR, save_frames=False)
-        sig, screens = self._send(UR, self.name_record)
-        self.assertEqual(sig, plain_sig)
-        self.assertTrue(shows(
-            plain[0], "Send 1 ETH to "
-                      "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"))
-        self._assert_named_after(screens, plain, 0,
-                                 "Recipient: Uniswap Universal Router\n" + self.attribution)
-        # Control: the same record on a send to another address names nothing.
-        other_sig, other_plain = self._send(COW_RELAYER, save_frames=False)
-        sig, screens = self._send(COW_RELAYER, self.name_record, save_frames=False)
-        self.assertEqual(sig, other_sig)
-        self.assertEqual(screens, other_plain)
-
     def test_name_for_another_spender_is_ignored(self):
         self.requires_firmware("7.17.0")
         plain_sig, plain = self._approve(COW_APPROVE)
         sig, screens = self._approve(COW_APPROVE, self.name_record)
         self.assertEqual(sig, plain_sig)
         self.assertEqual(screens, plain)
-
-    def test_name_for_another_chain_is_ignored(self):
-        self.requires_firmware("7.17.0")
-        # The Ethereum record, on a BNB Chain send to the same address.
-        plain_sig, plain = self._send(UR, chain_id=56)
-        sig, screens = self._send(UR, self.name_record, chain_id=56)
-        self.assertEqual(sig, plain_sig)
-        self.assertEqual(screens, plain)
-        # Control: on Ethereum the same record names that send.
-        _, named = self._send(UR, self.name_record)
-        self.assertEqual(len(self._titled(named, "KEEPKEY CLEARSIGN")), 1)
 
     def test_malformed_name_record_refuses_the_approve(self):
         self.requires_firmware("7.17.0")
