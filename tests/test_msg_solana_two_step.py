@@ -13,6 +13,7 @@ fetch a blockhash or submit the result. Feature discovery must happen before
 Start because even a GetFeatures poll consumes the pending review.
 """
 
+import json
 import struct
 
 from Crypto.Signature import eddsa
@@ -24,6 +25,7 @@ from keepkeylib.client import CallException
 from keepkeylib.tools import b58encode
 from test_msg_display_disclosure import ScreenRecorder
 import test_msg_solana_schema_v2 as relay
+from test_msg_near_swap import ORDERS, REFUSAL, script_type
 
 
 GENESIS = b'\x33' * 32
@@ -164,3 +166,31 @@ class TestSolanaTwoStep(relay.SchemaReview):
         self.assertNotEqual(fresh, challenge)
         self.assertEqual(screens, retry)
         self._approve(self._finish(fresh, self._transfer(REFRESHED)), original)
+
+    def _near_order(self, name):
+        order = ORDERS[name]
+        p, r = order['payout'], order['refund']
+        proof = json.dumps(order['terms'], separators=(',', ':'), sort_keys=True).encode()
+        self.client.near_swap_order(proof, bytes.fromhex(order['signature']),
+                                    p, script_type(p), r, script_type(r))
+
+    def test_near_sol_order_refuses_certified_review(self):
+        # A Solana 1Click order is paid by a plain transfer to its deposit, so
+        # a certified review while one is loaded is refused, and says why.
+        # Another chain's order leaves the review alone. Discover features
+        # first: a GetFeatures poll also clears a loaded order.
+        self.requires_release_capability("near-swap-matched")
+        self._near_order('sol-zec')
+        with ScreenRecorder(self.client) as review:
+            with self.assertRaises(CallException) as error:
+                self.client.call(solana.SolanaReviewStart(
+                    transaction=self._deposit(INITIAL), genesis_hash=GENESIS))
+        self.assertEqual(error.exception.args[:2], REFUSAL)
+        self.assertTrue(any(
+            relay.find_line(screen, "NEAR 1CLICK REFUSED", relay.TITLE_FONT)
+            is not None for screen in review.screens))
+        self._near_order('eth-zec')
+        original = self._deposit(INITIAL)
+        challenge, shown = self._start(original)
+        self.assertShows(shown, "AMOUNT", "0.996374000 SOL")
+        self._approve(self._finish(challenge, self._deposit(REFRESHED)), original)

@@ -970,6 +970,26 @@ class ProtocolMixin(object):
         else:
             return response.signature_v, response.signature_r, response.signature_s
 
+    @session
+    def near_swap_order(self, quote_projection, manager_signature,
+                        payout_address_n=(), payout_script_type=None,
+                        refund_address_n=(), refund_script_type=None):
+        """Review one signed order. Omit a path for an external address."""
+        if proto.Features.CAPABILITY_NEAR_SWAP_ORDER not in self.features.capabilities:
+            raise RuntimeError("Firmware does not support 1Click orders")
+        if (not isinstance(quote_projection, bytes) or
+                not 1 <= len(quote_projection) <= 1536 or
+                not isinstance(manager_signature, bytes) or len(manager_signature) != 64 or
+                len(payout_address_n) > 8 or len(refund_address_n) > 8):
+            raise ValueError("Invalid 1Click proof or path")
+        response = self.call(proto.NearSwapOrder(
+            version=1, quote_projection=quote_projection, manager_signature=manager_signature,
+            payout_address_n=self._convert_prime(payout_address_n), payout_script_type=payout_script_type,
+            refund_address_n=self._convert_prime(refund_address_n), refund_script_type=refund_script_type))
+        if not isinstance(response, proto.Success):
+            raise RuntimeError("Unexpected 1Click response")
+        return response
+
     @expect(eos_proto.EosPublicKey)
     def eos_get_public_key(self, address_n, show_display=True, legacy=True):
         msg = eos_proto.EosGetPublicKey(

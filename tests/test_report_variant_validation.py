@@ -96,7 +96,7 @@ class TestReportVariantValidation(unittest.TestCase):
     def test_two_step_solana_tracks_release_product_and_capability(self):
         results = catalog_results_with_solana_lut_skipped('7.17.0')
         controls = [key for key in results if key.startswith('test_msg_solana_two_step::')]
-        self.assertEqual(7, len(controls))
+        self.assertEqual(8, len(controls))
         for key in controls:
             results[key] = 'skip'
         missing = {'solana-lut-attestation'}
@@ -245,7 +245,7 @@ class TestDeviceCoverage(unittest.TestCase):
         catalog = [(m, k) for section in REPORT._active_sections(self.VERSION)
                    for _, m, k, _, _, _ in section[-1] if m in REPORT._DEVICE_PRODUCTS]
         self.assertCountEqual(expected, catalog)
-        self.assertEqual({'test_msg_ton_signtx'}, {
+        self.assertEqual({'test_msg_ton_signtx', 'test_msg_near_swap'}, {
             m for m, product in REPORT._DEVICE_PRODUCTS.items() if product == 'full'})
         self.assertEqual({'test_msg_bitcoin_only_variant'}, {
             m for m, product in REPORT._DEVICE_PRODUCTS.items() if product == 'bitcoin-only'})
