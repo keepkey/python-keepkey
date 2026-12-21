@@ -252,6 +252,23 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
             (FEE_TITLE, MAX_GAS),
         ])
 
+    def test_real_base_swap_reads_as_swap_with_limits_and_allowance(self):
+        screens = self._sign(ROUTER, SWAP_CALLDATA, SWAP_ENVELOPE)
+        self.assertScreens(screens, [
+            ("UNISWAP", "Swap 23 USDC for at least 0.045904 USDbC"),
+            ("LIMITS", "You spend\n23 USDC"),
+            ("LIMITS", "Output at least\n0.045904 USDbC"),
+            ("RECIPIENT", "Output goes to\n"
+                          "0xB0712964dDbAa3430dC0637F1ee4dD19279829e9"),
+            ("RECIPIENT", NOT_THIS_WALLET),
+            ("ALLOWANCE", "This router may spend up to UNLIMITED USDC until "
+                          "2026-11-02 UTC"),
+            ("CONTRACT", "execute\n0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD"),
+            ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
+                                  "certified by KeepKey"),
+            (FEE_TITLE, MAX_GAS),
+        ])
+
     def swapThenFee(self, review):
         """A swap past the first chunk is reviewed once every byte is in. From
         7.17 the fee screen follows it as the final confirm; 7.16.0 asked the
@@ -260,11 +277,64 @@ class TestEthereumCertifiedUniswap(common.KeepKeyTest):
             return review + [(FEE_TITLE, MAX_GAS)]
         return [(FEE_TITLE, MAX_GAS)] + review
 
+    def test_token_to_eth_past_the_first_chunk_is_reviewed_after_the_last_byte(self):
+        self.assertGreater(len(USDC_TO_ETH_CALLDATA), 1024)
+        screens = self._sign(ROUTER_212, USDC_TO_ETH_CALLDATA, UR212_ENVELOPE)
+        self.assertScreens(screens, self.swapThenFee([
+            ("UNISWAP", "Swap 26.907974 USDC for at least 0.00984050230885008 ETH"),
+            ("LIMITS", "You spend\n26.907974 USDC"),
+            ("LIMITS", "Output at least\n0.00984050230885008 ETH"),
+            ("RECIPIENT", "Output goes to\n"
+                          "0x8212891AcE49f6dD4A5951f287b93A9C970ee474"),
+            ("RECIPIENT", NOT_THIS_WALLET),
+            ("ALLOWANCE", "This router may spend up to UNLIMITED USDC until "
+                          "2026-11-03 UTC"),
+            ("CONTRACT", "execute\n0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40"),
+            ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
+                                  "certified by KeepKey"),
+        ]))
+
     def test_token_to_eth_with_a_changed_tail_byte_is_not_the_reviewed_swap(self):
         data = bytearray(USDC_TO_ETH_CALLDATA)
         data[-33] ^= 0x01  # the unwrap minimum, past byte 1024
         screens = self._sign(ROUTER_212, bytes(data), UR212_ENVELOPE)
         self.assertFalse(any(shows(s, "0.00984050230885008 ETH") for s in screens))
+
+    def test_real_v4_eth_to_usdc_is_reviewed_with_its_router_layout(self):
+        self.assertGreater(len(ETH_TO_USDC_V4_CALLDATA), 1024)
+        screens = self._sign(ROUTER_212, ETH_TO_USDC_V4_CALLDATA, UR212_ENVELOPE,
+                             value=ETH_TO_USDC_V4_VALUE)
+        self.assertScreens(screens, self.swapThenFee([
+            ("UNISWAP", "Swap 0.0004 ETH for at least 1.064772 USDC"),
+            ("LIMITS", "You spend\n0.0004 ETH"),
+            ("LIMITS", "Output at least\n1.064772 USDC"),
+            ("RECIPIENT", "Output goes to\n"
+                          "0xCb92e89635F248CAF7F92abDC792610705c30049"),
+            ("RECIPIENT", NOT_THIS_WALLET),
+            ("CONTRACT", "execute\n0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40"),
+            ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
+                                  "certified by KeepKey"),
+        ]))
+
+    def test_real_v4_paying_this_wallet_marks_the_recipient_as_this_wallet(self):
+        # The same swap with its TAKE paying the signing account instead.
+        other = bytes.fromhex("cb92e89635f248caf7f92abdc792610705c30049")
+        self.assertEqual(ETH_TO_USDC_V4_CALLDATA.count(other), 1)
+        me = bytes(self.client.ethereum_get_address(parse_path("m/44'/60'/0'/0/0")))
+        screens = self._sign(ROUTER_212, ETH_TO_USDC_V4_CALLDATA.replace(other, me),
+                             UR212_ENVELOPE, value=ETH_TO_USDC_V4_VALUE)
+        self.assertScreens(screens, self.swapThenFee([
+            ("UNISWAP", "Swap 0.0004 ETH for at least 1.064772 USDC"),
+            ("LIMITS", "You spend\n0.0004 ETH"),
+            ("LIMITS", "You receive at least\n1.064772 USDC"),
+            ("RECIPIENT", "Output goes to\n"
+                          "0x73d0385F4d8E00C5e6504C6030F47BF6212736A8"),
+            ("RECIPIENT", "(this wallet)"),
+            ("CONTRACT", "execute\n0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40"),
+            ("KEEPKEY CLEARSIGN", "Described by KeepKey Alpha 716 A9531B9D\n"
+                                  "certified by KeepKey"),
+        ]))
+        self.assertFalse(any(shows(s, NOT_THIS_WALLET) for s in screens))
 
     def test_real_v4_with_a_changed_take_currency_is_refused(self):
         data = bytearray(ETH_TO_USDC_V4_CALLDATA)

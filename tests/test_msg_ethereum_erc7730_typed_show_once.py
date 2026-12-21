@@ -190,8 +190,35 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
         self.assertEqual(result.signature, baseline.signature)
         return streamed, certified, walks
 
+    def test_cow_order_shows_each_field_once(self):
+        streamed, certified, walks = self._sign(COW_ORDER, COW_DESCRIPTOR)
+        print("CoW order screens: streamed %d, certified %d (%d field walks)"
+              % (streamed, certified, walks))
+        pages = self._first_pages()
+        titles = [title for title, _ in pages]
+        # Every leaf was walked and hashed once per field value (amounts and
+        # their tokens, the receiver, the date), then once more for the
+        # independent raw review.
+        self.assertEqual(walks, 9)
+        # The four domain leaves, the definition, each field once, all
+        # raw values once, then the signature.
+        self.assertEqual(
+            [p for p in pages if p[0] == "Signer field"], COW_FIELDS)
+        self.assertEqual(
+            [t for t in titles if t not in ("Signer field",)],
+            ["EIP-712 Domain"] * 4 + ["Runtime signer", "Unverified data",
+                                      "Contract action"] +
+            ["EIP-712 Message"] * len(COW_RAW) + ["Sign Typed Data"])
+        self.assertEqual(
+            [body.split("\n")[0] for title, body in pages
+             if title == "EIP-712 Message"], COW_RAW)
+        self.assertGreater(certified, streamed)
+
     def test_a_leaf_changed_in_a_silent_walk_is_refused(self):
         self._refuse_changed_fee(7)
+
+    def test_a_leaf_changed_during_raw_review_is_refused(self):
+        self._refuse_changed_fee(9)
 
     def _refuse_changed_fee(self, changed_walk):
         # Walk 7 reads the fee annotation. Walk 9 shows the raw message.
@@ -237,6 +264,35 @@ class TestMsgEthereumErc7730TypedShowOnce(Erc7730Harness, common.KeepKeyTest):
         else:
             self.assertIn("EIP-712 Message", [title for title, _ in shown])
         self.assertIn("Expires:", "".join(body for _, body in shown))
+
+    def test_an_unlimited_permit_is_warned_once_whatever_the_definition(self):
+        _, _, walks = self._sign(PERMIT_BATCH, PERMIT_BATCH_DESCRIPTOR)
+        # Two field walks, then independent raw review of every signed field.
+        self.assertEqual(walks, 3)
+        pages = self._first_pages()
+        self.assertEqual(
+            [p for p in pages if p[0] == "UNLIMITED approval"],
+            [("UNLIMITED approval", "details[0].amount\nuint160: UNLIMITED")])
+        # The warning is separate from the exact signed amount in raw review.
+        raw = [body for title, body in pages if title == "EIP-712 Message"]
+        self.assertEqual(
+            [body.split("\n")[0] for body in raw],
+            ["details", "details[0].token", "details[0].amount",
+             "details[0].expiration", "details[0].nonce", "spender", "sigDeadline"])
+        self.assertEqual(raw[2], "details[0].amount\nuint160: " + str((1 << 160) - 1))
+        titles = [title for title, _ in pages]
+        self.assertLess(titles.index("UNLIMITED approval"),
+                        titles.index("EIP-712 Message"))
+
+    def test_a_value_no_field_shows_is_shown_raw_once(self):
+        _, _, walks = self._sign(MAIL, MAIL_FIRST_ONLY)
+        self.assertEqual(walks, 2)  # the field's walk, then the rest
+        self.assertEqual(
+            [p for p in self._first_pages()
+             if p[0] in ("Signer field", "EIP-712 Message")],
+            [("Signer field", "First value:\n42"),
+             ("EIP-712 Message", "first\nuint256: 42"),
+             ("EIP-712 Message", "second\nuint256: 7")])
 
     def test_declining_a_raw_annotated_value_aborts(self):
         envelope = self._preload(

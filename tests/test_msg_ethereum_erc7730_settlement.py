@@ -16,12 +16,14 @@ after the definition's last field shows both sides on a screen the
 definition cannot change or skip: "You give:" (every item given) and "You
 receive:" (net of the same coin given; WETH nets as ETH). The device has no
 prices, so the screen never calls an order fair: it is a neutral "Order
-summary", or "WARNING" with one line per fact the device can tell from the
-order: nothing received net, only unknown tokens or NFTs for what it gives,
-every known coin under a floor, a given item it could not read, an NFT item
-naming a coin or 0xEeee...EEeE, an ERC-721 ID of 2^64 or more outside the
-collections it knows, or an unknown ERC-20 given. What is signed never
-changes, and every value is still shown exactly once.
+summary" (for a KeepKey-certified definition only; a runtime definition's,
+as every test here signs, is always titled "WARNING"), or "WARNING" with one
+line per fact the device can tell from the order: nothing received net, only
+unknown tokens or NFTs for what it gives, every known coin under a floor, a
+given item it could not read, an NFT item naming a coin or 0xEeee...EEeE, an
+ERC-721 ID of 2^64 or more outside the collections it knows, or an unknown
+ERC-20 given. What is signed never changes, and every value is still shown
+exactly once.
 
 An item whose type is marked is also shown as Seaport moves it: an NFT
 item's amount reads as its identifier and count ("NFT ID 446", "2 of NFT ID
@@ -370,11 +372,13 @@ def _under(coin):
 
 
 def _screen(warnings, give, receive):
-    """The settlement screen: its title, then its warning lines and both
-    sides."""
+    """The settlement screen of a runtime definition: its title, then its
+    warning lines and both sides. Below the KeepKey tier the title is
+    "WARNING" even with no warning line; only a KeepKey-certified definition
+    gets SUMMARY (scripts/emulator/test_block06_settlement.py)."""
     body = "".join(line + "\n" for line in warnings)
     body += "You give:\n%s\nYou receive:\n%s" % (give, receive)
-    return ("WARNING" if warnings else SUMMARY, body)
+    return ("WARNING", body)
 
 
 def _nft(item_type, token, identifier, amount):
@@ -837,15 +841,17 @@ class TestMsgEthereumErc7730Settlement(Erc7730Harness, common.KeepKeyTest):
             [UNKNOWN], "0.5 WETH", "1 NFT by criteria\n" + NFT)])
 
     def test_declining_the_settlement_screen_aborts(self):
-        for doc, title in ((MAINNET[1], SUMMARY),
-                           (_paid(MAINNET[0], (0, ZERO, "1", STRANGER)),
-                            "WARNING")):
-            with self.subTest(title=title):
-                screens = self._sign(doc, cancel_title=title)
+        # A calm order and a warned one: on the runtime tier both screens are
+        # titled WARNING.
+        for name, doc in (("calm", MAINNET[1]),
+                          ("warned", _paid(MAINNET[0],
+                                           (0, ZERO, "1", STRANGER)))):
+            with self.subTest(order=name):
+                screens = self._sign(doc, cancel_title="WARNING")
                 assert_failure(self, self.result,
                                types.Failure_ActionCancelled,
                                "Signing cancelled by user")
-                self.assertEqual(screens[-1][0], title)
+                self.assertEqual(screens[-1][0], "WARNING")
 
     def test_what_is_paid_back_from_what_is_given_is_not_received(self):
         # The re-review's drain: this wallet gives its NFT and 2 WETH and is
@@ -876,10 +882,20 @@ class TestMsgEthereumErc7730Settlement(Erc7730Harness, common.KeepKeyTest):
 
     def test_an_erc20_item_naming_the_native_placeholder_is_not_eth(self):
         # 0xEeee...EEeE is the token table's mainnet "ETH" sentinel, not an
-        # ERC-20 (Seaport would revert): never counted as ETH.
-        self.assertEqual(self._settlement(_paid(
-            MAINNET[0], (1, EEEE, "1000000000000000000", SIGNER))),
-            [_screen([UNKNOWN], GIVEN, "+ items not listed here")])
+        # ERC-20 (Seaport would revert): never shown as ETH. The device
+        # refuses its amount field and signs nothing.
+        doc = _paid(MAINNET[0], (1, EEEE, "1000000000000000000", SIGNER))
+        program = erc7730_compiler.compile_eip712(
+            seaport_descriptor(), doc, capabilities=EXTENDED_CAPABILITIES)
+        self._load_signer()
+        envelope = self._envelope(program, chain=1)
+        erc7730.preload(self.client, self._definition(program, envelope))
+        self._drop_setup_screenshots()
+        result, _, _, _ = self._walk(self._start(doc), envelope, doc)
+        assert_failure(self, result, types.Failure_SyntaxError,
+                       "Unable to format ERC-7730 field")
+        self.assertFalse([text for _, text in self.screens
+                          if re.search(r"\bETH\b", text)])
 
     def test_without_the_opt_in_nothing_is_added(self):
         # Control: the same phishing order under the definition without

@@ -1213,6 +1213,12 @@ SECTIONS = [
           ['Sign message screen']),
          ('E8', 'test_msg_ethereum_message', 'test_ethereum_sign_bytes',
           'Sign raw bytes', 'Signs arbitrary bytes (displayed as hex on OLED).', []),
+         ('E8b', 'test_msg_ethereum_message', 'test_ethereum_sign_safe_tx_hash_shows_hex',
+          'Safe safeTxHash shown as 0x hex (7.17)',
+          'A real Safe safeTxHash signed with eth_sign. Bytes that are not text are shown as 0x hex '
+          'under "Sign Binary Message", as Safe{Wallet} prints the hash, instead of C-escaped '
+          'bytes. The signature equals 7.16.0\'s.',
+          ['Sign Binary Message: 0x hex']),
          ('E9', 'test_msg_ethereum_message', 'test_ethereum_verify_message',
           'Verify ETH signed message', 'Device-side verification of EIP-191 signed messages.', []),
          ('E10', 'test_msg_signtx_ethereum_erc20', 'test_approve_some',
@@ -2757,12 +2763,41 @@ SECTIONS = [
          'the record and requires the same signature.',
      ],
      [
+         ('AN1', 'test_msg_ethereum_approve_names',
+          'test_vouched_spender_is_named_after_its_address',
+          'A certified name follows the approve screen, which stays whole',
+          'The same 25000 USDC approve to the Universal Router is signed without and with its '
+          'name record. The named review is the unnamed one plus one screen, '
+          '"Spender: Uniswap Universal Router" with the verified signer and "certified '
+          'by KeepKey", right after the approve screen, which still shows the whole address on '
+          'one page. The signatures are equal, and the next approve with no new record is the '
+          'unnamed review again.',
+          ['Approve screen, unchanged from 7.16, with the whole spender address',
+           'KeepKey ClearSign: Spender: Uniswap Universal Router',
+           'Fee screen']),
+         ('AN2', 'test_msg_ethereum_approve_names',
+          'test_vouched_send_recipient_is_named_after_its_address',
+          'A plain send names its recipient the same way',
+          'A 1 ETH send to the Universal Router, with and without its record: the send screen is '
+          'unchanged and one "Recipient: Uniswap Universal Router" screen follows it. Control: '
+          'the same record on a send to another address leaves every screen and the signature '
+          'as they were.',
+          ['Send 1 ETH to the whole address, unchanged from 7.16',
+           'KeepKey ClearSign: Recipient: Uniswap Universal Router',
+           'Fee screen']),
          ('AN3', 'test_msg_ethereum_approve_names',
           'test_name_for_another_spender_is_ignored',
           'A name for another address names nothing',
           'The Universal Router record is loaded before the CoW approve. The review and the '
           'signature equal the run with no record.',
           ['Approve screen identical to the unnamed run']),
+         ('AN4', 'test_msg_ethereum_approve_names',
+          'test_name_for_another_chain_is_ignored',
+          'A name for another chain names nothing',
+          'The Ethereum record for the Universal Router is loaded before a BNB Chain send to the '
+          'same address. The review and the signature equal the run with no record. Control: '
+          'on Ethereum the same send is named.',
+          ['Send screen identical to the unnamed run']),
          ('AN5', 'test_msg_ethereum_approve_names',
           'test_malformed_name_record_refuses_the_approve',
           'A malformed record refuses, and does not linger',
@@ -3156,6 +3191,11 @@ SECTIONS = [
          'requires a certificate issued by the KeepKey root for the test delegate.',
      ],
      [
+         ('ER1', 'test_erc7730_compiler',
+          'test_official_registry_all_calldata_formats_reach_firmware',
+          'Check all 1,450 official calldata formats against device limits',
+          'Recursively merges bounded includes, compiles every applicable registry format and '
+          'feeds each complete canonical program through the firmware catalog verifier.', []),
          ('ER2', 'test_erc7730_compiler',
           'test_compiles_and_checks_exact_keepkey_sdk_thorchain_swap',
           'Exact KeepKey SDK THORChain swap fixture',
@@ -3297,6 +3337,11 @@ SECTIONS = [
           'Native-currency aliases disclose the signer mapping and token address',
           "An address in the signer's alias set is marked as a signer native alias and shown in full before the native-unit amount; any other address stays an unknown token. The firmware token table wins over an alias.",
           ['Signer alias, token address and native-unit amount']),
+         ('EX8b', 'test_msg_ethereum_erc7730_runtime',
+          'test_native_placeholder_alias_reads_as_the_native_coin',
+          'The zero address aliased native reads as the coin (7.17)',
+          "When the signer's alias set names the zero address native (a Safe's gas token), the amount reads '10 ETH' with no signer-mapping note. Not aliased, the zero address stays an unknown token.",
+          ['Zero-address alias shown as 10 ETH']),
          ('EX9', 'test_msg_ethereum_erc7730_runtime',
           'test_address_name_marks_only_the_signing_account',
           '"(this wallet)" marks only the signing account',
@@ -3540,7 +3585,12 @@ SECTIONS = [
        'signature with the independently published domain and message hashes. This exercises '
        'device-driven review; it does not enable the separate blind typed-hash endpoint.',
        []),
-]),
+      ('TD5', 'test_msg_eip712_streaming', 'test_real_safe_multisend_approve_names_weth',
+       'A real Safe MultiSend\'s unlimited WETH approve names WETH',
+       'The real Safe batch (approve(max) of WETH, then a CoW order) signs with the reference '
+       'hashes, and its warning reads "spend ALL your WETH", as on 7.16.0. A 7.17 alpha token '
+       'table had dropped WETH and showed only its contract address.',
+       ['UNLIMITED approval: spend ALL your WETH'])]),
 
 ]
 
