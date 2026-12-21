@@ -34,5 +34,31 @@ class TestFeaturesPinFailures(common.KeepKeyTest):
             self.assertFalse(features.pin_protection)
             self.assertFalse(features.HasField('pin_failures'))
 
+    def test_counts_wrong_pins_and_resets_on_correct_pin(self):
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_pin_nopassphrase()
+        self.client.clear_session()
+
+        features = self._features()
+        self.assertTrue(features.HasField('pin_failures'))
+        self.assertEqual(features.pin_failures, 0)
+
+        # Two failures stay below the first wait (it starts above 2).
+        self._wrong_pin()
+        self.assertEqual(self._features().pin_failures, 1)
+        self._wrong_pin()
+        features = self._initialize()
+        self.assertEqual(features.pin_failures, 2)
+        self.assertFalse(features.pin_cached)
+
+        self.client.setup_debuglink(button=True, pin_correct=True)
+        self.assertEqual(self.client.ping('ok', pin_protection=True), 'ok')
+
+        features = self._features()
+        self.assertTrue(features.HasField('pin_failures'))
+        self.assertEqual(features.pin_failures, 0)
+        self.assertTrue(features.pin_cached)
+
+
 if __name__ == '__main__':
     unittest.main()
