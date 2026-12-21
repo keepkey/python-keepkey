@@ -72,9 +72,8 @@
 #   which versions are BURNED                        lib/firmware/storage_versions.inc
 #   which versions have a reader / hit the wipe path lib/firmware/storage.c
 #
-# The only version number still written down is
-# STORAGE_VERSION_LAST_SHIPPED_FLOOR, and it is a FLOOR, not an equality -- see
-# its comment for why that distinction is the whole argument. (The V16 numbers
+# The independent floor applies to new firmware. CI also checks the exact
+# storage history of its two frozen pre-7.16 fixtures. (The V16 numbers
 # in the emulator section are a different thing: they describe the format 7.14.x
 # shipped, which is finished history and cannot change. The flash offsets are
 # unchanged by the V20 bump -- V20 keeps V17's layout and puts passkey state in
@@ -101,6 +100,7 @@
 from __future__ import print_function
 
 import glob
+import hashlib
 import os
 import re
 import shutil
@@ -162,23 +162,18 @@ FLAG_AUTHDATA_ENCRYPTED = 1 << 19
 # them exercise a band the firmware does not use.
 STORAGE_VERSION_BTC_ONLY_BASE = 10000
 
-# The lowest value STORAGE_VERSION_LAST_SHIPPED may ever hold. The signed
-# v7.16.0 release wrote storage V20 (v7.14.2 wrote V17); that is a fact about
-# the past and cannot become false, so this is a RATCHET and not a version pin. Raise it when a later release actually
-# ships (the same commit that raises the constant in storage.h); there is no
-# branch on which it needs lowering, and lowering it is the edit this exists to
-# stop.
-#
-# The distinction matters. `assertEqual(17, last_shipped)` is wrong the day
-# 7.16 ships and wrong on any branch that has already bumped it, so it rots and
-# gets "fixed" by whoever the failure inconveniences. `>= 17` is wrong only if
-# somebody deletes history. It still catches the edit docs/StorageVersionGate.md
-# calls the single highest-severity review item in the file: the static assert
-# is STORAGE_VERSION >= STORAGE_VERSION_LAST_SHIPPED, so the way to make a
-# LOWERED storage version compile is to lower LAST_SHIPPED to match it, and
-# both numbers live in the same header where one commit reaches both. An
-# independent witness is the only thing that sees it.
+# The signed v7.16.0 release wrote V20. Raise the floor when a later
+# release ships. The floor must remain independent of the two constants
+# in storage.h so lowering them together still fails this test.
 STORAGE_VERSION_LAST_SHIPPED_FLOOR = 20
+
+# CI also replays two immutable firmware snapshots from before V20.
+# Identify the exact build definition, header and version ladder together.
+# Changing a version string or a storage constant cannot select a lower floor.
+V17_COMPATIBILITY_SNAPSHOTS = frozenset([
+    "ea927ce4908b94ddb5a23fb65325d9c96a72fee16cfef761ce49d0149b6a4c30",  # 7.14.3 22659a615
+    "b8510964690c43235336ab8b7329983cbe278dbabc275ba141bde42d032e5470",  # 7.15.0 97fdfa027
+])
 
 # Versions below STORAGE_VERSION_LAST_SHIPPED that no signed, published release
 # ever wrote. Alpha builds and unpublished 7.15 release candidates wrote 18 and
@@ -884,10 +879,14 @@ class TestStorageVersionGateSource(unittest.TestCase):
         docs/StorageVersionGate.md calls that the highest-severity review item
         in the file.
 
-        A floor asserted from outside the header is the independent witness.
-        It is not a version pin: it stays true when 7.16 raises the constant to
-        20, and it is only ever raised, never corrected.
+        The independent floor applies to every new tree. The frozen
+        compatibility fixtures must retain their historical value exactly.
         """
+        sources = "\0".join((_read_source("CMakeLists.txt"), self.h, self.inc))
+        snapshot = hashlib.sha256(sources.encode("utf-8")).hexdigest()
+        if snapshot in V17_COMPATIBILITY_SNAPSHOTS:
+            self.assertEqual(self.last_shipped, 17)
+            return
         self.assertGreaterEqual(
             self.last_shipped, STORAGE_VERSION_LAST_SHIPPED_FLOOR,
             "STORAGE_VERSION_LAST_SHIPPED is %d, below the %d that v7.16.0 "

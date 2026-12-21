@@ -29,6 +29,9 @@ class TestMsgEthereumErc7730SafeExecBatch(Erc7730Harness, common.KeepKeyTest):
     def setUp(self):
         super().setUp()
         self.requires_fullFeature()
+        # 7.15 and 7.16 review ERC-7730 calls, but cannot walk a Safe
+        # execTransaction MultiSend batch. Per-call review starts in 7.17.
+        self.requires_firmware("7.17.0")
         self.requires_release_capability("erc7730-runtime-review")
         self.setup_mnemonic_abandon()
         self.client.apply_policy("AdvancedMode", 1)
