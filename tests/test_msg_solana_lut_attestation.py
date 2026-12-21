@@ -140,6 +140,39 @@ class TestSolanaLutAttestation(common.KeepKeyTest):
 
     # ------------------------------------------------------------------ tests
 
+    def test_attested_accounts_are_shown_and_blind_sign_still_follows(self):
+        """The whole point: MORE screens, and the blind-sign warning survives.
+
+        This is the additive invariant restated for Solana. The attested
+        accounts are added in front of the existing flow; nothing is removed.
+        """
+        self._load_signer()
+        pk = self._raw_pubkey()
+        raw = self._build_lut_tx(pk)
+        # Exactly the one account the message's lookup table loads.
+        accounts = [b'\x51' * 32]
+
+        base_titles, att_titles = [], []
+        base_codes, _ = self._screens(raw_tx=raw, titles=base_titles)
+        self.assertEqual(base_titles, ['Instr 1/1', 'Blind Sign', 'Solana'])
+        # Reload: identities are RAM-only and a completed signing tears the
+        # session down, which is the behaviour section I asserts. Without this
+        # the attested run would find no signer, verify nothing, and the test
+        # would pass VACUOUSLY by comparing two identical baseline flows.
+        self._load_signer()
+        att_codes, resp = self._screens(
+            raw_tx=raw, lut_account=accounts, titles=att_titles,
+            lut_signature=self._attest(raw, accounts),
+            lut_signer_key_id=SLOT)
+
+        self.assertEqual(len(resp.signature), 64)
+        # One identity screen + one per account, and the baseline flow intact.
+        self.assertEqual(len(att_codes), len(base_codes) + 1 + len(accounts))
+        self.assertEqual(att_titles, ['Instr 1/1', 'Lookup Accounts', 'Lookup Account',
+                                      'Blind Sign', 'Solana'])
+        self.assertEqual(att_codes[0], base_codes[0])
+        self.assertEqual(att_codes[-2:], base_codes[-2:])
+
     def test_partial_or_padded_list_degrades_to_todays_flow(self):
         """A valid attestation is shown only when it lists every account the
         message loads: one more or one fewer would make "describes N

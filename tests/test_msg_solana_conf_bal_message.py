@@ -61,6 +61,23 @@ class TestSolanaConfBalMessage(common.KeepKeyTest):
         eddsa.new(eddsa.import_public_key(bytes(resp.public_key)),
                   "rfc8032").verify(message, bytes(resp.signature))
 
+    def test_standard_derivation_message(self):
+        self.requires_firmware("7.17.0")
+        self.client.apply_policy("AdvancedMode", False)
+        resp, screens = self._sign(MESSAGE, "conf-bal-standard")
+        self._assert_named(screens)
+        self._assert_signature(resp, MESSAGE)
+
+    def test_seed_scoped_derivation_message(self):
+        self.requires_firmware("7.17.0")
+        # A raw seed is not plain text: AdvancedMode gates it, and the review
+        # still names it before the raw bytes.
+        self.client.apply_policy("AdvancedMode", True)
+        message = MESSAGE + bytes([0x00, 0xff, 0x10, 0x20])
+        resp, screens = self._sign(message, "conf-bal-seeded")
+        self._assert_named(screens)
+        self._assert_signature(resp, message)
+
     def test_ordinary_text_is_not_named(self):
         self.client.apply_policy("AdvancedMode", False)
         _, screens = self._sign(b"hello from a dapp", "plain-text")

@@ -116,6 +116,30 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         self.assertEqual(len(resp.signature), 64)
         self.assertFalse(all(b == 0 for b in resp.signature))
 
+    def test_solana_v1_system_transfer_signature(self):
+        from Crypto.Signature import eddsa
+        self.requires_firmware("7.17.0")
+        self.requires_fullFeature()
+        self.setup_mnemonic_allallall()
+        self.client.apply_policy('AdvancedMode', False)
+        # Mainnet block:1 5ab4dca141e9faa4. Replace only the payer.
+        raw = bytearray.fromhex(
+            "810100020c0000003e764eb4b8d8be37512f4a520a351cdfe4f0b5a5cdc38a30aa3c0712"
+            "e9f27aaa01048c39164e12c883f34799901561a7f968d78084a94c5131aad94cfc2f8759"
+            "4a9188f1ffa3a2dfe617bdc4e3573251a322e3fcae81e5a457390e64751c00a465e20000"
+            "000000000000000000000000000000000000000000000000000000000000415449500201"
+            "020001a23e7e565fc3ed0868e055c48fe36f000000000000000096000000000400000203"
+            "0c0000010302000000cbbe010000000000")
+        pubkey = self._get_from_pubkey()
+        raw[42:74] = pubkey
+        with ScreenRecorder(self.client) as recorder:
+            resp = self.client.call(messages.SolanaSignTx(
+                address_n=parse_path("m/44'/501'/0'/0'"), raw_tx=bytes(raw)))
+        self.assertIsNotNone(find_text(
+            recorder.screens, "Compute unit limit 150\nLoaded account data limit 1024 bytes"))
+        eddsa.new(eddsa.import_public_key(pubkey), 'rfc8032').verify(
+            bytes(raw), bytes(resp.signature))
+
     def test_solana_sign_message(self):
         """Test Solana message signing -- requires AdvancedMode (7.15+).
         Solana message signing has no domain separation (trezor #4371),
@@ -574,6 +598,59 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
             self.assertIn("Derived key is not a signer for this tx",
                           str(exc.value))
 
+    def test_solana_sign_oversized_account_list_blind_signs(self):
+        """7.16: more than 32 static accounts is opaque, never refused: it
+        blind-signs under AdvancedMode, and the derived key must still be one
+        of the signers (F-715-1)."""
+        self.requires_fullFeature()
+        self.requires_firmware("7.16.0")
+        self.setup_mnemonic_allallall()
+
+        def oversized(signer):
+            tx = bytearray([0, 1, 0, 1, 33])  # sig count, header, 33 accounts
+            tx.extend(signer)
+            for _ in range(32):
+                tx.extend(b'\xAA' * 32)
+            tx.extend(b'\xBB' * 32)  # blockhash
+            tx.append(0)  # 0 instructions
+            return messages.SolanaSignTx(
+                address_n=parse_path("m/44'/501'/0'/0'"), raw_tx=bytes(tx))
+
+        payer = self._get_from_pubkey()
+        mine = oversized(payer)
+        self.client.apply_policy('AdvancedMode', False)
+        with self.declining_unverified(), pytest.raises(CallException) as exc:
+            self.client.call(mine)
+        self.assertRegex(str(exc.value), "AdvancedMode|cancelled")
+
+        self.client.apply_policy('AdvancedMode', True)
+        try:
+            with ScreenRecorder(self.client) as recorder:
+                resp = self.client.call(mine)
+            self.assertEqual(len(resp.signature), 64)
+            if self.firmware_at_least("7.17.0"):
+                payer_at = find_text(
+                    recorder.screens, "Fee payer\n" + b58encode(payer))
+                self.assertIsNotNone(payer_at)
+                fee_at = find_text(
+                    recorder.screens,
+                    "Priority fee could not be determined from this transaction.",
+                    start=payer_at + 1,
+                )
+                self.assertIsNotNone(fee_at)
+                self.assertIsNotNone(find_text(
+                    recorder.screens,
+                    "Sign unverified Solana transaction? "
+                    "The device cannot fully verify the contents.",
+                    start=fee_at + 1,
+                ))
+            with pytest.raises(CallException) as exc:
+                self.client.call(oversized(b'\xCC' * 32))
+            self.assertIn("Derived key is not a signer for this tx",
+                          str(exc.value))
+        finally:
+            self.client.apply_policy('AdvancedMode', False)
+
     def test_solana_sign_offchain_envelope_and_later_versions(self):
         """7.16: SignTx refuses the 0xFF off-chain message envelope. A later
         message version blind-signs only when it carries the derived key."""
@@ -861,6 +938,27 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         self.assertEqual(len(resp.signature), 64)
         self.assertFalse(all(b == 0 for b in resp.signature))
 
+    def test_solana_attested_symbol_is_not_verified_by_keepkey(self):
+        """An attested symbol comes from a runtime signer, so its screen says
+        what the Lookup Accounts screen says: NOT verified by KeepKey. 7.16
+        showed the symbol, alias and fingerprint alone. The mint is not in
+        the firmware table (USDC is), or the table's symbol would be shown."""
+        self.requires_firmware("7.17.0")
+        from oled_text import find_text
+        from test_msg_display_disclosure import ScreenRecorder
+        from keepkeylib.signed_metadata import test_signer_compressed_pubkey
+        import hashlib
+        request = self._attested_symbol_request(b'\x55' * 32, "TEST")
+        fp = hashlib.sha256(test_signer_compressed_pubkey()).hexdigest()
+        recorder = ScreenRecorder(self.client, answer=True,
+                                  screenshot_group="attested_symbol")
+        with recorder:
+            resp = self.client.call(request)
+        self.assertEqual(len(resp.signature), 64)
+        self.assertIsNotNone(find_text(
+            recorder.screens, 'Token "TEST"\nby CI Test %s\n'
+            'NOT verified by KeepKey.' % fp[:16].upper()))
+
     def _attested_symbol_request(self, mint=None, symbol="USDC"):
         """TransferChecked of `mint` (default USDC) with a token_info for
         `symbol` signed by the CI signer, loaded into slot 3 with
@@ -1086,6 +1184,83 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
                 clearsign_certificate=certificate,
             ))
         self.assertIn("Derived key is not a signer for this tx", str(exc.value))
+
+    def test_solana_sign_x402_zero_lut_usdc_payment(self):
+        """Official x402 SVM shape clear-signs without blind signing.
+
+        The sponsor is fee payer, the KeepKey key is the token authority, the
+        payment is TransferChecked, and payTo is supplied separately. The
+        device matches the derived address and displays the signed destination.
+        """
+        self.requires_firmware("7.15.0")
+        self.requires_fullFeature()
+        self.requires_release_capability("solana-runtime-review")
+        self.setup_mnemonic_allallall()
+
+        authority = self._get_from_pubkey()
+        sponsor = b'\x10' * 32
+        source = b'\x30' * 32
+        pay_to = bytes([
+            0xea, 0x4a, 0x6c, 0x63, 0xe2, 0x9c, 0x52, 0x0a,
+            0xbe, 0xf5, 0x50, 0x7b, 0x13, 0x2e, 0xc5, 0xf9,
+            0x95, 0x47, 0x76, 0xae, 0xbe, 0xbe, 0x7b, 0x92,
+            0x42, 0x1e, 0xea, 0x69, 0x14, 0x46, 0xd2, 0x2c,
+        ])
+        destination_ata = bytes([
+            0x67, 0x30, 0x2e, 0x49, 0x18, 0x94, 0xd7, 0x49,
+            0x2e, 0xa6, 0xbe, 0x4f, 0x91, 0x4e, 0xa4, 0xf4,
+            0x5f, 0xa1, 0x42, 0xe6, 0x45, 0x86, 0x7c, 0x91,
+            0x64, 0xa2, 0x76, 0xd5, 0xdd, 0x76, 0xf0, 0x76,
+        ])
+        usdc_mint = bytes([
+            0xc6, 0xfa, 0x7a, 0xf3, 0xbe, 0xdb, 0xad, 0x3a,
+            0x3d, 0x65, 0xf3, 0x6a, 0xab, 0xc9, 0x74, 0x31,
+            0xb1, 0xbb, 0xe4, 0xc2, 0xd2, 0xf6, 0xe0, 0xe4,
+            0x7c, 0xa6, 0x02, 0x03, 0x45, 0x2f, 0x5d, 0x61,
+        ])
+
+        accounts = [
+            sponsor, authority, source, destination_ata, usdc_mint,
+            self.COMPUTE_BUDGET_PROGRAM, self.TOKEN_PROGRAM,
+            self.MEMO_PROGRAM,
+        ]
+        raw_tx = bytearray([0x80, 2, 0, 3, len(accounts)])
+        for account in accounts:
+            raw_tx.extend(account)
+        raw_tx.extend(b'\xbb' * 32)
+        raw_tx.append(4)
+
+        # ComputeBudget::SetComputeUnitLimit(120000)
+        raw_tx.extend(bytes([5, 0, 5, 2]))
+        raw_tx.extend(struct.pack('<I', 120000))
+        # ComputeBudget::SetComputeUnitPrice(1000 micro-lamports)
+        raw_tx.extend(bytes([5, 0, 9, 3]))
+        raw_tx.extend(struct.pack('<Q', 1000))
+        # SPL TransferChecked(source, mint, destination ATA, authority)
+        raw_tx.extend(bytes([6, 4, 2, 4, 3, 1, 10, 12]))
+        raw_tx.extend(struct.pack('<Q', 2000))
+        raw_tx.append(6)
+        # Required x402 uniqueness memo: a 16-byte nonce encoded as hex.
+        memo = b'00112233445566778899aabbccddeeff'
+        raw_tx.extend(bytes([7, 1, 1, len(memo)]))
+        raw_tx.extend(memo)
+        raw_tx.append(0)  # zero address-lookup tables
+
+        token_info = messages.SolanaTokenInfo(
+            mint=usdc_mint, symbol="USDC", decimals=6)
+        self.client.apply_policy('AdvancedMode', False)
+        with ScreenRecorder(self.client) as recorder:
+            response = self.client.solana_sign_tx(
+                parse_path("m/44'/501'/0'/0'"), bytes(raw_tx),
+                token_info=[token_info], token_recipient_owner=[pay_to])
+        self.assertEqual(len(response.signature), 64)
+        self.assertFalse(all(b == 0 for b in response.signature))
+        wallet_at = find_text(recorder.screens,
+                              "Token account derived for wallet\n" + b58encode(pay_to))
+        self.assertIsNotNone(wallet_at)
+        self.assertIsNotNone(find_text(
+            recorder.screens, "Send 0.002 USDC to " + b58encode(destination_ata) + "?",
+            start=wallet_at + 1))
 
     def test_solana_sign_versioned_v0_opaque(self):
         """Versioned v0 transaction whose instruction reaches into an address

@@ -259,6 +259,54 @@ class TestMsgTronSignTx(common.KeepKeyTest):
             address_n=parse_path("m/44'/195'/0'/0/0"),
             show_display=False)).address
 
+    def test_tron_blind_sign_shows_account_and_expiry(self):
+        """Unparsed, the transaction still names its account (in full) and
+        its expiry from the signed bytes."""
+        self.requires_fullFeature()
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_allallall()
+        for owner in (_tron_address(FOREIGN_OWNER), self._device_owner()):
+            with self.subTest(owner=owner):
+                raw_data = _trc10_raw_data(_tron_raw(owner))
+                response, screens = self._blind_sign(raw_data)
+                self.assertIsInstance(response, tron_messages.TronSignedTx)
+                self.assertTrue(screens)
+                for title, _ in screens:
+                    self.assertTrue(title.startswith("TRON Blind Sign"))
+                self.assertEqual(
+                    "".join(body for _, body in screens),
+                    "Sign %d-byte TRON transaction?\nFrom: %s\n"
+                    "Expires: 2023-11-14 22:13 UTC" % (len(raw_data), owner))
+
+    def test_tron_blind_permission_id_only_for_own_account(self):
+        """A Permission_id signs for whoever holds that permission: refused
+        before any screen for another account, shown for the device's own."""
+        self.requires_fullFeature()
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_allallall()
+        response, screens = self._blind_sign(
+            _trc10_raw_data(FOREIGN_OWNER, permission_id=2))
+        self.assertIsInstance(response, messages.Failure)
+        self.assertEqual(response.message, "Permission_id for another account")
+        self.assertEqual(screens, [])
+
+        response, screens = self._blind_sign(
+            _trc10_raw_data(_tron_raw(self._device_owner()), permission_id=2))
+        self.assertIsInstance(response, tron_messages.TronSignedTx)
+        self.assertTrue(screens)
+
+    def test_tron_blind_sign_refuses_unreadable_raw_data(self):
+        """What the screen states must be what the chain reads: raw_data with
+        no readable contract (this one is truncated) is refused."""
+        self.requires_fullFeature()
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_allallall()
+        response, screens = self._blind_sign(binascii.unhexlify(
+            '0a02abcd220842424242424242424080e8ded785315a67'))
+        self.assertIsInstance(response, messages.Failure)
+        self.assertEqual(response.message, "Malformed TRON transaction")
+        self.assertEqual(screens, [])
+
     def _walk_sign(self, msg):
         """Approve every screen, recording (title, body) as the device drew it."""
         screens = []
@@ -310,6 +358,59 @@ class TestMsgTronSignTx(common.KeepKeyTest):
             point = key.to_string()  # 64-byte uncompressed X || Y
             signers.add(_tron_address(b"\x41" + keccak256(point)[-20:]))
         self.assertIn(owner, signers)
+
+    def test_tron_sign_trc20_unknown_contract_signs_in_base_units(self):
+        """A transfer() or approve() of a contract outside the trusted table
+        requires a warning before contract, counterparty and base units."""
+        self.requires_fullFeature()
+        self.requires_firmware("7.17.0")
+        self.setup_mnemonic_allallall()
+        self.client.apply_policy("AdvancedMode", 0)
+
+        contract = b"\x41" + b"\x33" * 20
+        named = ("Token contract %s" % _tron_address(contract))
+        _, to, raw_data, msg = self._trc20_request(contract)
+        spender = _tron_address(to)
+        response, screens = self._walk_sign(msg)
+        self.assertIsInstance(response, tron_messages.TronSignedTx)
+        warning = ("NOT VERIFIED",
+                   "Nobody has checked what this transaction does. It can take your funds.")
+        self.assertEqual(screens[:3], [
+            warning,
+            ("TRC-20 Transfer", named),
+            ("TRC-20 Transfer", "Send 1500000 base units to %s?" % spender)])
+
+        # The device does not know this contract, so the argument may be an
+        # amount or an NFT's ID: it is shown in full and never called unlimited.
+        for amount, titles in (
+                (1500000, ["Approve"]),
+                ((1 << 256) - 1, ["Approve 1/2", "Approve 2/2"])):
+            approve = raw_data.replace(
+                bytes.fromhex("a9059cbb"), bytes.fromhex("095ea7b3")).replace(
+                (1500000).to_bytes(32, "big"), amount.to_bytes(32, "big"))
+            response, screens = self._walk_sign(tron_messages.TronSignTx(
+                address_n=msg.address_n, raw_data=approve))
+            self.assertIsInstance(response, tron_messages.TronSignedTx)
+            self.assertEqual(screens[:2], [warning, ("Approve", named)])
+            pages = screens[2:2 + len(titles)]
+            self.assertEqual([title for title, _ in pages], titles)
+            self.assertEqual(
+                "".join(body for _, body in pages).replace(" ", ""),
+                ("Allow %s amount or token ID: %d?" % (spender, amount))
+                .replace(" ", ""))
+
+        # Control: a dirty address word is not decoded and stays blind.
+        dirty = raw_data.replace(
+            bytes.fromhex("a9059cbb") + b"\0",
+            bytes.fromhex("a9059cbb") + b"\x01")
+        with self.declining_unverified():
+            response, screens = self._walk_sign(tron_messages.TronSignTx(
+                address_n=msg.address_n, raw_data=dirty))
+        self.assertIsInstance(response, messages.Failure)
+        self.assertIn(response.message, ("Enable AdvancedMode to blind-sign",
+                                         "Signing cancelled"))
+        for title, _ in screens:
+            self.assertTrue(title.startswith("NOT VERIFIED"), screens)
 
     def test_tron_sign_empty_raw_data(self):
         """Signing with empty raw_data should be rejected by firmware."""
@@ -463,6 +564,68 @@ def _request_for_fixture(client, name):
     assert raw.count(binascii.unhexlify(chain_owner)) == 1
     raw = raw.replace(binascii.unhexlify(chain_owner), _tron_raw(owner))
     return owner, tron_messages.TronSignTx(address_n=path, raw_data=raw)
+
+
+@unittest.skipUnless(_has_tron, "TRON protobuf messages not available in this build")
+class TestMsgTronClearSign717(common.KeepKeyTest):
+    """7.17 decodes TRC-20 approve, Stake 2.0 and votes from raw_data."""
+
+    _walk_sign = TestMsgTronSignTx._walk_sign
+
+    def setUp(self):
+        super().setUp()
+        self.requires_firmware("7.17.0")
+
+    def _sign_real(self, name):
+        owner, request = _request_for_fixture(self.client, name)
+        response, screens = self._walk_sign(request)
+        self.assertIsInstance(response, tron_messages.TronSignedTx)
+        digest = hashlib.sha256(request.raw_data).digest()
+        signers = set()
+        for key in VerifyingKey.from_public_key_recovery_with_digest(
+                response.signature[:64], digest, SECP256k1,
+                sigdecode=sigdecode_string):
+            signers.add(_tron_address(b"\x41" + keccak256(key.to_string())[-20:]))
+        self.assertIn(owner, signers)
+        return screens
+
+    def test_tron_usdt_unlimited_approve_names_spender(self):
+        self.requires_fullFeature()
+        self.setup_mnemonic_allallall()
+        self.client.apply_policy("AdvancedMode", 0)
+        self.assertEqual(self._sign_real("usdt_approve_unlimited"), [
+            ("UNLIMITED approval",
+             "Allow TKwNfJYb2iyouByKpNdxQ6tryXK8KhTPT9 to spend ALL your USDT?"),
+            ("TRON", "Energy fee limit 150 TRX\nBandwidth fees are extra"),
+        ])
+
+    def test_tron_usdt_approve_shows_amount(self):
+        self.requires_fullFeature()
+        self.setup_mnemonic_allallall()
+        self.client.apply_policy("AdvancedMode", 0)
+        self.assertEqual(self._sign_real("usdt_approve_100"), [
+            ("TRC-20 Approve",
+             "Allow TJ4KeiGTvTX4wRUgLARiwr8rGLaurmVkdZ to spend up to 100 USDT?"),
+            ("TRON", "Energy fee limit 9.9827 TRX\nBandwidth fees are extra"),
+        ])
+
+    def test_tron_freeze_v2(self):
+        self.requires_fullFeature()
+        self.setup_mnemonic_allallall()
+        self.client.apply_policy("AdvancedMode", 0)
+        self.assertEqual(self._sign_real("freeze_energy"),
+                         [("TRON Stake", "Stake 13 TRX for ENERGY?")])
+
+    def test_tron_vote_witness(self):
+        self.requires_fullFeature()
+        self.setup_mnemonic_allallall()
+        self.client.apply_policy("AdvancedMode", 0)
+        self.assertEqual(self._sign_real("vote_3"), [
+            ("TRON Vote", "3 vote entries? This replaces all your current votes."),
+            ("Vote 1/3", "83306 votes for TKSXDA8HfE9E1y39RczVQ1ZascUEtaSToF"),
+            ("Vote 2/3", "83304 votes for TNeEwWHXLLUgEtfzTnYN8wtVenGxuMzZCE"),
+            ("Vote 3/3", "83304 votes for TTMNxTmRpBZnjtUnohX84j25NLkTqDga7j"),
+        ])
 
 
 if __name__ == '__main__':
