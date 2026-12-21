@@ -30,6 +30,7 @@ import unicodedata
 import json
 import getpass
 import copy
+from contextlib import ExitStack
 
 from mnemonic import Mnemonic
 
@@ -62,7 +63,6 @@ import struct as _struct
 import zlib as _zlib
 
 SCREENSHOT = os.environ.get('KEEPKEY_SCREENSHOT', '') == '1'
-SCREENSHOT_SETTLE_SECONDS = 0.5
 
 
 def _write_png(path, width, height, pixels):
@@ -563,53 +563,56 @@ class DebugLinkMixin(object):
                     "(%d lit of %d pixels)" % (lit, area))
         self._capture_oled(layout)
 
-    def _read_oled_after_settle(self):
-        """Return a stable confirmation frame after the render-loop handoff.
+    def _read_oled_after_settle(self, allow_private=False):
+        """Wait for three identical, nonblank reads of a confirmation screen.
 
-        A ButtonRequest can reach the host one or more emulator ticks before
-        its OLED update. Sampling immediately duplicated the preceding prompt
-        and omitted the security-relevant next prompt while preserving the
-        expected file count. DebugLink reads advance the blocked render loop;
-        require at least five polls and three identical final layouts.
+        confirm_screen() can answer the first DebugLinkGetState before
+        swap_layout(). It draws the whole request before polling again.
+        Compare within this request because successive prompts can be identical.
+        PIN/cipher animations and the home logo have different timing.
         """
+        if not self.debug:
+            raise RuntimeError("OLED confirmation requires a debug link")
+        timeout = 2.0
+        deadline = time.monotonic() + timeout
         candidate = None
         stable_reads = 0
-        for tick in range(20):
-            time.sleep(0.025)
-            layout = self.debug.read_layout()
-            if layout == candidate:
-                stable_reads += 1
-            else:
+        with ExitStack() as stack:
+            # A single lost UDP packet must not block past the settle timeout.
+            transport = getattr(self.debug, 'transport', None)
+            if isinstance(transport, UDPTransport):
+                stack.enter_context(transport.limit_io_until(deadline))
+            while time.monotonic() < deadline:
+                layout = bytes(self.debug.read_layout())
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                stable_reads = stable_reads + 1 if layout == candidate else 1
                 candidate = layout
-                stable_reads = 1
-            if tick >= 4 and stable_reads >= 3:
-                return layout
+                # Private ceremonies omit the layout entirely. Only screenshot
+                # callers may pass that through to _capture_oled() for skipping.
+                if stable_reads >= 3 and (any(layout) or
+                                          (allow_private and not layout)):
+                    return layout
+                time.sleep(min(0.001, remaining))
         raise RuntimeError(
-            'OLED confirmation did not settle before evidence capture')
+            'OLED confirmation did not settle within %gs '
+            '(expected three identical nonblank frames)' % timeout)
 
-    def _capture_oled_after_settle(self):
-        """Capture the settled frame used for confirmation evidence."""
+    def capture_oled(self, layout=None):
+        """Save a settled confirmation, reusing the caller's frame if supplied."""
         if not SCREENSHOT:
             return
-        self._capture_oled(self._read_oled_after_settle())
+        if layout is None:
+            layout = self._read_oled_after_settle(allow_private=True)
+        self._capture_oled(layout)
 
-    def capture_oled(self):
-        """Capture a settled confirmation screen in a manual protocol flow.
-
-        Tests that use call_raw() need per-step control and never dispatch
-        callback_ButtonRequest(). Keeping the settle delay in this public
-        helper makes their evidence equivalent to the automatic callback path.
-        """
-        if SCREENSHOT:
-            time.sleep(SCREENSHOT_SETTLE_SECONDS)
-        self._capture_oled()
-
-    def callback_ButtonRequest(self, msg):
+    def callback_ButtonRequest(self, msg, layout=None):
         if self.verbose:
             log("ButtonRequest code: " + get_buttonrequest_value(msg.code))
 
         # Capture the completed OLED frame BEFORE pressing the button.
-        self._capture_oled_after_settle()
+        self.capture_oled(layout)
 
         if self.auto_button:
             if self.verbose:

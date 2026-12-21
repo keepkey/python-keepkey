@@ -4,6 +4,7 @@ from __future__ import print_function
 
 import os
 import socket
+import time
 from select import select
 from contextlib import contextmanager
 from .transport import Transport
@@ -51,6 +52,7 @@ class UDPTransport(Transport):
             device = (device[0], int(device[1]))
 
         self.socket = None
+        self._deadline = None
 
         super(UDPTransport, self).__init__(device, *args, **kwargs)
 
@@ -73,6 +75,29 @@ class UDPTransport(Transport):
         finally:
             sock.settimeout(previous)
 
+    @contextmanager
+    def limit_io_until(self, deadline):
+        """Share one monotonic deadline across a sequence of UDP packets."""
+        previous = self._deadline
+        timeout = self.socket.gettimeout()
+        self._deadline = deadline if previous is None else min(deadline, previous)
+        try:
+            yield
+        finally:
+            self._deadline = previous
+            self.socket.settimeout(timeout)
+
+    def _limit_timeout(self):
+        if self._deadline is None:
+            return
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            raise EmulatorNotResponding(
+                'Emulator deadline expired at %s:%d' % self.device)
+        timeout = self.socket.gettimeout()
+        if timeout is None or remaining < timeout:
+            self.socket.settimeout(remaining)
+
     def _close(self):
         self.socket.close()
         self.socket = None
@@ -86,6 +111,7 @@ class UDPTransport(Transport):
 
         for chunk in [msg[i:i+63] for i in range(0, len(msg), 63)]:
             chunk = chunk + b'\0' * (63 - len(chunk))
+            self._limit_timeout()
             self.socket.send(b'?' + chunk)
 
     def _read(self):
@@ -105,6 +131,7 @@ class UDPTransport(Transport):
     def _raw_read(self, length):
         while len(self.buffer) < length:
             try:
+                self._limit_timeout()
                 data = self.socket.recv(64)
             except ConnectionRefusedError:
                 # A closed emulator port usually refuses rather than times out.
@@ -112,6 +139,10 @@ class UDPTransport(Transport):
                     'The emulator at %s:%d refused the connection -- it is not '
                     'running or has crashed.' % (self.device[0], self.device[1]))
             except socket.timeout:
+                if self._deadline is not None:
+                    raise EmulatorNotResponding(
+                        'Timed out waiting for emulator response at %s:%d'
+                        % self.device)
                 # Name the cause. "timed out" alone sends people looking at the
                 # test; the device is what stopped answering.
                 raise EmulatorNotResponding(

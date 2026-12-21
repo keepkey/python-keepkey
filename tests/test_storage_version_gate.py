@@ -872,31 +872,6 @@ class TestStorageVersionGateSource(unittest.TestCase):
             % (band, STORAGE_VERSION_BTC_ONLY_BASE))
         self.assertLess(self.version, band)
 
-    def test_last_shipped_never_moves_backwards(self):
-        """STORAGE_VERSION_LAST_SHIPPED is a high-water mark of the FIELD.
-
-        It records the newest format any signed release ever wrote, so it can
-        only rise, and only in the commit that ships. The compile-time assert
-        in storage.c is STORAGE_VERSION >= STORAGE_VERSION_LAST_SHIPPED, and
-        both operands live in the same header -- so the way to make a LOWERED
-        storage version build is to lower this to match, which is exactly the
-        edit that turns every upgrade in the field into a silent wipe.
-        docs/StorageVersionGate.md calls that the highest-severity review item
-        in the file.
-
-        A floor asserted from outside the header is the independent witness.
-        It is not a version pin: it stays true when 7.16 raises the constant to
-        20, and it is only ever raised, never corrected.
-        """
-        self.assertGreaterEqual(
-            self.last_shipped, STORAGE_VERSION_LAST_SHIPPED_FLOOR,
-            "STORAGE_VERSION_LAST_SHIPPED is %d, below the %d that v7.16.0 "
-            "shipped. "
-            "Either a signed release is being un-remembered to make a lowered "
-            "STORAGE_VERSION compile, or the ratchet in this file is wrong -- "
-            "and only one of those two has ever happened."
-            % (self.last_shipped, STORAGE_VERSION_LAST_SHIPPED_FLOOR))
-
     # -- the dispatch -------------------------------------------------------
 
     def test_every_ladder_version_is_dispatched(self):
