@@ -6,7 +6,6 @@ byte. Public test seeds only; the owned emulator runner never finds hardware.
 """
 import hashlib
 import json
-import os
 import struct
 import unittest
 
@@ -17,7 +16,6 @@ from keepkeylib import messages_pb2 as proto
 from keepkeylib import messages_ethereum_pb2 as eth
 from keepkeylib import messages_ripple_pb2 as ripple
 from keepkeylib import messages_solana_pb2 as solana
-from keepkeylib import messages_ton_pb2 as ton
 from keepkeylib import messages_tron_pb2 as tron
 from keepkeylib import messages_nano_pb2 as nano
 from keepkeylib import types_pb2 as types
@@ -132,20 +130,6 @@ class TestNativeCertifiedContacts(common.KeepKeyTest):
             raw_tx=build_system_transfer_tx(key, b'\0' * 32, 1000000000))
         self.exercise('solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', '1' * 32,
                       lambda: self.client.call(msg))
-
-    def test_ton_verified_transfer_and_forged_fields(self):
-        with open(os.path.join(os.path.dirname(__file__), 'ton_transfer_vectors.json')) as f:
-            vectors = json.load(f)
-        v = next(v for v in vectors if v['amount'] == '1000000000' and len(v['memo']) == 120 and v['workchain'] == 0 and v['bounce'])
-        msg = ton.TonSignTx(address_n=parse_path("m/44'/607'/0'/0'/0'/0'"),
-            raw_tx=bytes.fromhex(v['hash']), to_address=v['address'], amount=int(v['amount']),
-            seqno=v['seqno'], expire_at=v['expiry'], bounce=v['bounce'], memo=v['memo'], workchain=0)
-        self.exercise('ton:-239', '0:' + 'aa' * 32, lambda: self.client.call(msg))
-        for field in ('amount', 'seqno', 'expire_at'):
-            bad = ton.TonSignTx(); bad.CopyFrom(msg)
-            setattr(bad, field, getattr(bad, field) ^ 1)
-            with self.assertRaises(CallException):
-                self.client.call(bad)
 
     def test_cosmos_send(self):
         from test_msg_cosmos_signtx import make_send
