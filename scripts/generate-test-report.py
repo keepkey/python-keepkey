@@ -2269,8 +2269,11 @@ SECTIONS = [
      ]),
 
     ('N', 'TON', '7.14.0',
-     'TON WalletV4R2 addresses, and signing of raw transaction bytes behind AdvancedMode.',
+     'Full 7.17 can verify a supported WalletV4R2 transfer by rebuilding the signing cell and '
+     'checking its 32-byte hash. Separate tests verify a transfer and reject a changed amount, a '
+     'changed recipient and a missing sequence number.',
      [
+         'The verified example checks transfer details on screen and the Ed25519 signature.',
          'N4 through N6 use 64-byte raw inputs with AdvancedMode enabled.',
          'These blind examples check the signature response only. Supplied details are unverified.',
      ],
@@ -3724,6 +3727,19 @@ _DEVICE_ROWS = (
      'An invalid storage record can trigger a reset',
      'The source check covers the StorageVersion_NONE reset path. A newer normal format returns SUS_TooNew before this switch.'),
 
+    ('N8', 'test_msg_ton_signtx', 'test_ton_clear_sign_desktop_transfer',
+     'Review a verified TON transfer with Advanced Mode off',
+     'Four confirmations cover the recipient and amount, memo, fee warning and transaction settings. '
+     'The test verifies the signature against the transfer hash and wallet key.'),
+    ('N9', 'test_msg_ton_signtx', 'test_ton_clear_sign_refuses_host_amount_lie',
+     'An amount mismatch stops the transfer',
+     'A difference of one nanoton from the hashed transfer causes rejection before any confirmation appears.'),
+    ('N10', 'test_msg_ton_signtx', 'test_ton_clear_sign_refuses_host_recipient_lie',
+     'A substituted recipient stops the transfer',
+     'The device refuses a valid replacement address that disagrees with the transfer hash.'),
+    ('N11', 'test_msg_ton_signtx', 'test_ton_clear_sign_refuses_missing_seqno',
+     'A verified transfer needs its sequence number',
+     'Omitting the sequence number prevents the device from reconstructing the transaction and it refuses to sign.'),
     ('N12', 'test_msg_ton_signtx', 'test_ton_get_address',
      'Request a TON address',
      'The host requests an address for the test wallet and checks that the device returns one.'),
