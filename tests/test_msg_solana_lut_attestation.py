@@ -146,6 +146,9 @@ class TestSolanaLutAttestation(common.KeepKeyTest):
         This is the additive invariant restated for Solana. The attested
         accounts are added in front of the existing flow; nothing is removed.
         """
+        # 7.17 also shows the decoded instruction ahead of the LUT review.
+        prefix = ['Instr 1/1'] if self.firmware_at_least("7.17.0") else []
+        final = ['Blind Sign', 'Solana']
         self._load_signer()
         pk = self._raw_pubkey()
         raw = self._build_lut_tx(pk)
@@ -154,7 +157,7 @@ class TestSolanaLutAttestation(common.KeepKeyTest):
 
         base_titles, att_titles = [], []
         base_codes, _ = self._screens(raw_tx=raw, titles=base_titles)
-        self.assertEqual(base_titles, ['Instr 1/1', 'Blind Sign', 'Solana'])
+        self.assertEqual(base_titles, prefix + final)
         # Reload: identities are RAM-only and a completed signing tears the
         # session down, which is the behaviour section I asserts. Without this
         # the attested run would find no signer, verify nothing, and the test
@@ -167,11 +170,9 @@ class TestSolanaLutAttestation(common.KeepKeyTest):
 
         self.assertEqual(len(resp.signature), 64)
         # One identity screen + one per account, and the baseline flow intact.
-        self.assertEqual(len(att_codes), len(base_codes) + 1 + len(accounts))
-        self.assertEqual(att_titles, ['Instr 1/1', 'Lookup Accounts', 'Lookup Account',
-                                      'Blind Sign', 'Solana'])
-        self.assertEqual(att_codes[0], base_codes[0])
-        self.assertEqual(att_codes[-2:], base_codes[-2:])
+        self.assertEqual(att_titles, prefix + ['Lookup Accounts', 'Lookup Account'] + final)
+        added = [proto_types.ButtonRequest_ConfirmOutput] * (1 + len(accounts))
+        self.assertEqual(att_codes, base_codes[:len(prefix)] + added + base_codes[len(prefix):])
 
     def test_partial_or_padded_list_degrades_to_todays_flow(self):
         """A valid attestation is shown only when it lists every account the

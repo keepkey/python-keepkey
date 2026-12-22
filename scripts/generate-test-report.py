@@ -1162,7 +1162,8 @@ SECTIONS = [
      'no smaller human unit to scale to); values at or above 1 gwei show 18-decimal-scaled ETH (or '
      'the chain-native ticker on other EVM chains). Some tests below use small conformance-vector '
      'amounts (e.g. 10 wei) for deterministic-signature pinning — their OLED frames legitimately '
-     'show raw "Wei", not a display bug.',
+     'show raw "Wei", not a display bug. From 7.17, E25-E31 cover NEAR 1Click orders on every '
+     'source chain (UTXO, EVM, Solana, TRON, TON and XRP), not only Ethereum.',
      [
          'ETH TRANSFER: Show "Send X ETH to 0x..." -> show gas -> confirm -> sign with secp256k1',
          'ERC-20: Decode transfer(to,amount) from contract data -> show token name + amount',
@@ -2219,6 +2220,12 @@ SECTIONS = [
           'A feature poll ends the pending review',
           'GetFeatures between review and refresh invalidates the challenge. '
           'Finish then fails without a signing prompt.',
+          []),
+         ('S41', 'test_msg_solana_two_step', 'test_near_sol_order_refuses_certified_review',
+          'A Solana 1Click order refuses a certified review',
+          'With a Solana NEAR 1Click order loaded, a certified Solana review is refused with the '
+          'NEAR 1CLICK REFUSED page and reply. An Ethereum order leaves the review and its '
+          'signature alone.',
           []),
      ]),
 
@@ -3616,6 +3623,7 @@ _TEST_MIN_VERSION = {
     ('test_msg_solana_two_step', 'test_unchanged_blockhash_consumes_review'): '7.17.0',
     ('test_msg_solana_two_step', 'test_changed_amount_consumes_review'): '7.17.0',
     ('test_msg_solana_two_step', 'test_feature_poll_cancels_review'): '7.17.0',
+    ('test_msg_solana_two_step', 'test_near_sol_order_refuses_certified_review'): '7.17.0',
     ('test_msg_tron_signtx',
      'test_tron_usdt_unlimited_approve_names_spender'): '7.17.0',
     ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.17.0',
@@ -3692,6 +3700,29 @@ JUNIT_MISSING_CAPABILITIES = set()
 # Each row belongs to an existing section. The minimum applies to the
 # evidence requirement, including tests which also run on older releases.
 _DEVICE_ROWS = (
+    ('E25', 'test_msg_near_swap', 'test_reviews',
+     'Review signed 1Click orders',
+     'Show the deposit first, then the minimum, payout and refund on every route.'),
+    ('E26', 'test_msg_near_swap', 'test_deposits',
+     'Match the signed deposit',
+     'A payment equal to the signed deposit replaces its output page; each proof is used once.'),
+    ('E27', 'test_msg_near_swap', 'test_wrong_recipient',
+     'Change the recipient', 'A different recipient must never get the deposit label.'),
+    ('E28', 'test_msg_near_swap', 'test_different_amount',
+     'Change the deposit amount',
+     'A different amount to the deposit is refused before signing, and the device says why.'),
+    ('E29', 'test_msg_near_swap', 'test_different_asset',
+     'Change the deposit asset',
+     'Another coin or token to the deposit is refused before signing, and the device says why.'),
+    ('E30', 'test_msg_near_swap', 'test_respelled_deposit',
+     'Respell the deposit address',
+     'Another letter case or an added destination tag is refused, not signed as another address.'),
+    ('E31', 'test_msg_near_swap', 'test_other_moves',
+     'Send data to the deposit',
+     'A request with data sent to the deposit is refused before signing.'),
+    ('L12', 'test_msg_bitcoin_only_variant', 'test_near_swap_has_no_capability_or_handler',
+     'Keep 1Click out of Bitcoin-only firmware',
+     'The device omits the capability and rejects the operation as unknown.'),
     ('C41', 'test_msg_changepin', 'test_set_failed',
      'Mismatched entries leave the PIN unset',
      'The first PIN setup fails when the two entries differ. A protected ping still succeeds without a PIN.'),
@@ -3785,6 +3816,7 @@ _DEVICE_PRODUCTS = {
     'test_msg_recoverydevice_cipher': 'both',
     'test_msg_recoverydevice_cipher_dryrun': 'both',
     'test_msg_ton_signtx': 'full',
+    'test_msg_near_swap': 'full',
     'test_msg_bitcoin_only_variant': 'bitcoin-only',
 }
 

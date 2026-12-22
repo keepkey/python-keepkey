@@ -1189,8 +1189,8 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         """Official x402 SVM shape clear-signs without blind signing.
 
         The sponsor is fee payer, the KeepKey key is the token authority, the
-        payment is TransferChecked, and payTo is supplied separately. The
-        device matches the derived address and displays the signed destination.
+        payment is TransferChecked, and payTo is supplied separately. Starting
+        in 7.17 the device also displays the signed token account address.
         """
         self.requires_firmware("7.15.0")
         self.requires_fullFeature()
@@ -1255,12 +1255,15 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
                 token_info=[token_info], token_recipient_owner=[pay_to])
         self.assertEqual(len(response.signature), 64)
         self.assertFalse(all(b == 0 for b in response.signature))
-        wallet_at = find_text(recorder.screens,
-                              "Token account derived for wallet\n" + b58encode(pay_to))
+        if self.firmware_at_least("7.17.0"):
+            owner = "Token account derived for wallet\n" + b58encode(pay_to)
+            payment = "Send 0.002 USDC to " + b58encode(destination_ata) + "?"
+        else:
+            owner = "Verified recipient owner\n" + b58encode(pay_to)
+            payment = "Send 0.002 USDC?"
+        wallet_at = find_text(recorder.screens, owner)
         self.assertIsNotNone(wallet_at)
-        self.assertIsNotNone(find_text(
-            recorder.screens, "Send 0.002 USDC to " + b58encode(destination_ata) + "?",
-            start=wallet_at + 1))
+        self.assertIsNotNone(find_text(recorder.screens, payment, start=wallet_at + 1))
 
     def test_solana_sign_versioned_v0_opaque(self):
         """Versioned v0 transaction whose instruction reaches into an address
