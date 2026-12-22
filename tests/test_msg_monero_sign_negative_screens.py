@@ -175,8 +175,7 @@ class TestMsgMoneroSignNegativeScreens(neg.SignFlow):
         # Two outputs to the wallet's own address. Only one can be the
         # change, the one the declared change amount matches; the other is a
         # payment like any other and counts in the total.
-        for send, change in ((1000000000000, 969000000), (5, 5),
-                             (0, 1999969000000)):
+        for send, change in ((1000000000000, 969000000), (0, 1999969000000)):
             for change_first in (False, True):
                 p = neg.plan()
                 data = p['data']
@@ -187,10 +186,8 @@ class TestMsgMoneroSignNegativeScreens(neg.SignFlow):
                 data.fee = 2000000000000 - send - change
                 response, shown = self.reviewed(p)
                 self.assertIsInstance(response, monero_proto.MoneroTxInitAck)
-                # With equal amounts the first is the change.
-                first = change_first or send == change
                 paid = 'Monero send' if send else 'Monero zero-amount output'
-                titles = ['Monero change', paid] if first else \
+                titles = ['Monero change', paid] if change_first else \
                     [paid, 'Monero change']
                 bodies = dict(shown)
                 self.assertEqual([t for t, _ in shown],
@@ -209,6 +206,18 @@ class TestMsgMoneroSignNegativeScreens(neg.SignFlow):
                 f = self.finish(self.reach(p, 'signed'))
                 self.assertEqual(len(f['clsags']), 1)
         self.signs()
+
+    def test_ambiguous_change_is_refused_before_review(self):
+        p = neg.plan()
+        data = p['data']
+        for output in data.outputs:
+            output.CopyFrom(neg.signtx.destination(neg.OWN, 5))
+        data.change_dts.amount = 5
+        data.fee = 2000000000000 - 10
+        response, shown = self.reviewed(p)
+        self.refused(response, neg.SYNTAX, neg.CHANGE)
+        self.assertEqual([], shown)
+        self.assert_dead()
 
     def test_no_declared_change_reviews_both_outputs_as_payments(self):
         # A send-max plan declares no change. Nothing is taken on trust:

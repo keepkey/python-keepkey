@@ -356,6 +356,25 @@ class TestNativeCertifiedContacts(common.KeepKeyTest):
             with self.assertRaises(CallException):
                 monero_stream.sign(self.client, xmr.path(0), plan)
 
+    def test_monero_testnet_and_stagenet_use_their_caip2_ids(self):
+        self.requires_release_capability('monero-signing')
+        import monero_fixtures as xmr
+        import monero_sign_negative as neg
+        self.client.wipe_device()
+        self.setup_mnemonic_abandon()
+        # Monero's CAIP-2 reference: the first 16 bytes of the genesis hash.
+        keys = neg.signtx.address_keys(neg.PAYEE)
+        for network, chain in ((1, '48ca7cd3c8de5b6a4d53d2861fbdaedc'),
+                               (2, '76ee3cc98646292206cd3e86f74d88b4')):
+            with self.subTest(network=network):
+                self.load(self.certify('monero:' + chain,
+                                       neg.encode_address(*keys, network=network)))
+                data = neg.plan()['data']
+                frames, _ = self.capture(lambda: self.client.monero_tx_init(
+                    xmr.path(0), data, network))
+                self.client.call_raw(proto.Cancel())
+                self.assertTrue(any(oled_text.shows(f, 'Trusted recipient') for f in frames))
+
     def test_maximum_text_book_and_proof_validation(self):
         network = 'bip122:' + '1' * 56
         entries = [entry(network, 'A' * 254 + format(i, 'x'), 'L' * 22 + format(i, '02d')) for i in range(16)]

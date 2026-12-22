@@ -170,6 +170,20 @@ class ExplorerTests(unittest.TestCase):
         rows = self.render(variant='bitcoin-only')
         self.assertEqual([(r[1], r[5]) for r in rows], [('Bitcoin-only', 'job')])
 
+    def test_only_a_gtest_disabled_prefix_marks_a_case_disabled(self):
+        # The same cases as the firmware report wrapper's case_status().
+        cases = [('tests.test_x.TestX', 'test_ok[DISABLED_FOO]', 'Passed'),
+                 ('tests.test_DISABLED_x', 'test_ok', 'Passed'),
+                 ('Suite', 'DISABLED_Case', 'Skipped'),
+                 ('DISABLED_Suite', 'Case', 'Skipped'),
+                 ('Values/DISABLED_Suite', 'Case/0', 'Skipped')]
+        self.junit(self.full, ''.join('<testcase classname="%s" name="%s"/>' % c[:2] for c in cases))
+        self.assertEqual([r[2] for r in self.render()], [c[2] for c in cases])
+        for classname, name, outcome in cases:
+            case = REPORT.ET.Element('testcase', classname=classname, name=name)
+            self.assertEqual(REPORT._junit_status(case),
+                             {'Passed': 'pass', 'Skipped': 'skip'}[outcome], (classname, name))
+
     def test_missing_primary_source(self):
         with self.assertRaises(FileNotFoundError):
             self.render()

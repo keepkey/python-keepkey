@@ -296,9 +296,12 @@ class TestMsgMoneroSignTx(common.KeepKeyTest):
             path = os.path.join(tmp, 'records.bin')
             with open(path, 'wb') as f:
                 f.write(record)
+            header = os.path.join(tmp, 'vectors.h')
             done = subprocess.run(
-                [verifier, path, os.path.join(tmp, 'vectors.h')],
+                [verifier, path, header],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertFalse(os.path.exists(header),
+                             'single-transaction verification wrote fixtures')
         if done.returncode != 0 or b'core=accept' not in done.stdout:
             self.fail('Monero Core: ' + done.stdout.decode())
         print(done.stdout.decode().strip())

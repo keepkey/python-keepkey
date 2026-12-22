@@ -3789,6 +3789,13 @@ _DEVICE_PRODUCTS = {
 }
 
 
+def _gtest_disabled(classname, name):
+    # GoogleTest disables a test or suite by a DISABLED_ name prefix. Match only
+    # that prefix, so parameter text such as test_x[DISABLED_Y] stays a pass.
+    return any(part.startswith('DISABLED_')
+               for part in re.split(r'[./]', classname) + [name])
+
+
 def _junit_status(tc):
     if tc.find('failure') is not None:
         return 'fail'
@@ -3807,7 +3814,7 @@ def _junit_status(tc):
         return 'skip'
     if (tc.get('status', 'run') != 'run' or tc.get('result', 'completed') != 'completed'
             or tc.get('disabled', 'false') not in ('false', '0')
-            or 'DISABLED_' in tc.get('classname', '') + '.' + tc.get('name', '')):
+            or _gtest_disabled(tc.get('classname', ''), tc.get('name', ''))):
         return 'skip'
     return 'pass'
 
@@ -4538,7 +4545,7 @@ def write_explorer(path, junit_path, isolated_junit=None, safe_junit=None, build
                         break
                 if result == 'Passed' and (
                         item.get('status', 'run') != 'run' or item.get('result', 'completed') != 'completed'
-                        or item.get('disabled', 'false') not in ('false', '0') or 'DISABLED_' in cls + name):
+                        or item.get('disabled', 'false') not in ('false', '0') or _gtest_disabled(cls, name)):
                     result, note = 'Skipped', 'Disabled or incomplete in JUnit'
                 counts[result] += 1
                 records.append([run, product, result, suite, cls, name, note, item.get('time', ''),
