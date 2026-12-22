@@ -142,12 +142,85 @@ class TestMsgUnverifiedTx(common.KeepKeyTest):
         self._check(self._exec(1), eth.EthereumTxRequest, ["Runs other code"])
 
     def test_a_short_first_chunk_signs_nothing(self):
-        response, _ = self._walk(self._exec(1, first=3))
-        self.assertIsInstance(response, proto.Failure)
-        # A refusal of the request's shape, not the user declining.
-        self.assertEqual(response.code, types.Failure_SyntaxError)
-        self.assertEqual(response.message,
-                         "Data arrived in a shape the device will not sign")
+        # 3 bytes hide the selector in either mode.
+        for advanced, first in ((0, 3), (1, 3), (0, 131)):
+            with self.subTest(advanced=advanced, first=first):
+                self.client.apply_policy("AdvancedMode", advanced)
+                response, _ = self._walk(self._exec(1, first=first))
+                self.assertIsInstance(response, proto.Failure)
+                # A refusal of the request's shape, not the user declining.
+                self.assertEqual(response.code, types.Failure_SyntaxError)
+                self.assertEqual(
+                    response.message,
+                    "Data arrived in a shape the device will not sign")
+        self.client.apply_policy("AdvancedMode", 0)
+
+    def test_a_safe_delegatecall_is_warned_of_in_advanced_mode(self):
+        """AdvancedMode skips the NOT VERIFIED warning, never the
+        DELEGATECALL one (owner decision, 2026-12-21)."""
+        self.client.apply_policy("AdvancedMode", 1)
+        try:
+            for operation, expected in ((0, False), (1, True)):
+                response, screens = self._walk(self._exec(operation))
+                self.assertIsInstance(response, eth.EthereumTxRequest)
+                titles = [t for t, _ in screens]
+                self.assertFalse(any(t.startswith(TITLE) for t in titles))
+                self.assertEqual("DELEGATECALL" in titles, expected)
+            _, screens = self._walk(self._exec(1))
+            at = [t for t, _ in screens].index("DELEGATECALL")
+            self.assertIn("Runs other code as your Safe", screens[at][1])
+            response, _ = self._walk(self._exec(1), decline_at=at)
+            self.assertIsInstance(response, proto.Failure)
+            self.assertEqual(response.code, types.Failure_ActionCancelled)
+        finally:
+            self.client.apply_policy("AdvancedMode", 0)
+
+    def _stream(self, operation, first, decline_at=None):
+        """A Safe exec whose first chunk stops before `operation`; the rest
+        follows one byte at a time. Returns the last response and screens."""
+        request = self._exec(operation, first)
+        data = (bytes.fromhex("6a761202") + bytes(96) +
+                operation.to_bytes(32, "big") + bytes(64))
+        sent = first
+        response = self.client.call_raw(request)
+        screens = []
+        while True:
+            if isinstance(response, proto.ButtonRequest):
+                screens.append(self.client.debug.read_confirm_text())
+                if len(screens) - 1 == decline_at:
+                    self.client.debug.press_no()
+                else:
+                    self.client.debug.press_yes()
+                response = self.client.call_raw(proto.ButtonAck())
+            elif (isinstance(response, eth.EthereumTxRequest) and
+                  response.data_length):
+                response = self.client.call_raw(
+                    eth.EthereumTxAck(data_chunk=data[sent:sent + 1]))
+                sent += 1
+            else:
+                return response, screens
+
+    def test_a_streamed_safe_delegatecall_is_warned_of_in_advanced_mode(self):
+        """AdvancedMode takes a first chunk of the selector alone, as ERC-7730
+        hosts send it; a Safe exec's `operation` is then read as it streams
+        and warned of before signing."""
+        self.client.apply_policy("AdvancedMode", 1)
+        try:
+            for first in (4, 131):
+                for operation, expected in ((0, False), (1, True)):
+                    with self.subTest(first=first, operation=operation):
+                        response, screens = self._stream(operation, first)
+                        self.assertIsInstance(response, eth.EthereumTxRequest)
+                        self.assertTrue(response.HasField("signature_r"))
+                        titles = [t for t, _ in screens]
+                        self.assertEqual("DELEGATECALL" in titles, expected)
+                at = [t for t, _ in self._stream(1, first)[1]].index(
+                    "DELEGATECALL")
+                response, _ = self._stream(1, first, decline_at=at)
+                self.assertIsInstance(response, proto.Failure)
+                self.assertEqual(response.code, types.Failure_ActionCancelled)
+        finally:
+            self.client.apply_policy("AdvancedMode", 0)
 
 
 if __name__ == "__main__":

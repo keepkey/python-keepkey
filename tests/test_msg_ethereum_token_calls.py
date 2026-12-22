@@ -145,6 +145,30 @@ class TestMsgEthereumTokenCalls(common.KeepKeyTest):
         self._assert_refused(
             call("23b872dd", A, int(B, 16) | (1 << 255), 7))
 
+    def test_increase_approval_gets_the_allowance_policy(self):
+        """increaseApproval(address,uint256) (d73dd623, OpenZeppelin 1.x)
+        can grant everything, as approve() can."""
+        data = call("d73dd623", A, 9)
+        self._assert_refused(data[:4] + b"\x01" + data[5:],
+                             message="Malformed ERC20 approval")
+        self._assert_refused(
+            data[:-1], message="Approval requires at least 68 initial bytes")
+        # A first chunk that holds the selector, or only part of it, cannot
+        # stream the words past the policy.
+        for first in (2, 4, 67):
+            with self.subTest(first=first):
+                response = self.client.call_raw(eth.EthereumSignTx(
+                    address_n=PATH, nonce=b"\x01", gas_price=b"\x14",
+                    gas_limit=b"\x01\x00\x00", to=TOKEN, chain_id=8453,
+                    data_length=len(data), data_initial_chunk=data[:first]))
+                self.assertIsInstance(response, proto.Failure)
+                self.assertEqual(response.message,
+                                 "Approval requires at least 68 initial bytes")
+        response, screens = self._sign(call("d73dd623", A, 1 << 255))
+        self.assertIsInstance(response, eth.EthereumTxRequest)
+        self.assertTrue(any(t.startswith("UNLIMITED approval")
+                            for t, _ in screens), screens)
+
     def test_arbitrary_calls_stay_blocked(self):
         self._assert_refused(call("deadbeef", A, 5))
         # safeTransferFrom with a data argument is not reviewed natively

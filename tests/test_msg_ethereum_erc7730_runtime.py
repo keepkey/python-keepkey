@@ -366,6 +366,18 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
             ["Amount:\nSigner native alias:\n0x" + self.NATIVE.hex() +
              "\n1.5 ETH"])
 
+    def test_native_placeholder_alias_reads_as_the_native_coin(self):
+        """7.17: the zero address a signer calls native (a Safe's gas token)
+        reads as the coin itself, not as a signer mapping."""
+        self.requires_firmware("7.17.0")
+        zero = bytes(20)
+        params = {"nativeCurrencyAddress": ["0x" + zero.hex()]}
+        self.assertEqual(self._token_screen(zero, 10 * 10 ** 18, params),
+                         ["Amount:\n10 ETH"])
+        # Not aliased, the zero address is still an unknown token.
+        self.assertEqual(self._token_screen(zero, 42), [
+            "Amount:\n42\nunknown token\n0x" + zero.hex()])
+
     def test_address_name_marks_only_the_signing_account(self):
         signer = self.client.ethereum_get_address(PATH)
         if not isinstance(signer, bytes):
@@ -746,6 +758,33 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                        preload=preload, catalog=catalog)
         self.assertNotIn("Inner signer", [s[0] for s in self.screens])
 
+    def test_inner_finite_approve_shows_no_unlimited_warning(self):
+        # 2^255 - 1: finite under every firmware's threshold.
+        device_review = self.firmware_version() >= semver.VersionInfo.parse("7.17.0")
+        arguments, catalog = self._exec_approve((1 << 255) - 1)
+        self._exec_certified(arguments, catalog)
+        titles = [s[0] for s in self.screens]
+        self.assertNotIn("UNLIMITED approval", titles)
+        self.assertIn("Inner action", titles)
+        if device_review:
+            self.assertIn(("Token approval",
+                           "Contract 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\n"
+                           "Spender 0x%s\nAmount in base units: %d" %
+                           (OTHER_ADDRESS.hex(), (1 << 255) - 1)),
+                          self._first_pages())
+
+    def test_inner_approve_uses_the_top_level_threshold(self):
+        # 7.17: an embedded approve of 2^255 or more is UNLIMITED, as a
+        # top-level one is (7.16 warned only at 2^256 - 1).
+        self.requires_firmware("7.17.0")
+        arguments, catalog = self._exec_approve(1 << 255)
+        self._exec_certified(arguments, catalog)
+        shown = self._approve_screens()
+        self.assertEqual(shown[:2], [
+            ("Contract action", "sign multisig operation"), self.UNLIMITED])
+        self.assertEqual([s[0] for s in self._first_pages()].count(
+            "UNLIMITED approval"), 1)
+
     def test_blind_inner_unlimited_approve_still_warns_in_715(self):
         self.requires_firmware_below("7.16.0")  # 7.16 refuses blind calls
         self.requires_release_capability("erc20-unlimited-approve-review")
@@ -771,6 +810,222 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                        "Invalid ERC-7730 embedded call")
         self.assertNotIn("UNLIMITED approval", [s[0] for s in self.screens])
         self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
+
+    # 7.17: a definition for approve() or increaseAllowance() itself. The
+    # host sends only the selector; the first calldata pass reads both words
+    # and the top-level allowance policy runs on them before any screen.
+    INCREASE = "increaseAllowance(address spender,uint256 addedValue)"
+
+    def _allowance(self, signature, amount, spender=None):
+        """Program and arguments for `signature` granting OTHER_ADDRESS
+        `amount` of USDC."""
+        self.requires_firmware("7.17.0")
+        program = erc7730_compiler.compile_calldata(
+            {"display": {"formats": {signature: {
+                "intent": "Allow spending", "fields": [
+                    {"path": signature.split(",")[0].split(" ")[1],
+                     "label": "Spender", "format": "addressName"},
+                    {"path": signature.split(" ")[-1][:-1],
+                     "label": "Amount", "format": "raw"}]}}}},
+            signature, 1, self.USDC)
+        arguments = (spender or self._word(OTHER_ADDRESS)) + self._word(amount)
+        return program, arguments
+
+    def _allowance_start(self, data):
+        return eth.EthereumSignTx(
+            address_n=PATH, nonce=b"", gas_price=b"\x01",
+            gas_limit=b"\xff\xff", to=self.USDC, value=b"", chain_id=1,
+            data_length=68, data_initial_chunk=data)
+
+    def _allowance_signed(self, program, arguments):
+        """Certified approve: same signature as the ordinary path, which needs
+        all 68 bytes in its first chunk."""
+        baseline, _, _, _ = self._walk(
+            self._allowance_start(program[38:42] + arguments))
+        self.assertTrue(baseline.HasField("signature_r"))
+        envelope = self._preload(program)
+        result, _, passes, _ = self._walk(
+            self._allowance_start(program[38:42]), envelope,
+            arguments=arguments)
+        self.assertIsInstance(result, eth.EthereumTxRequest)
+        self.assertEqual((result.signature_r, result.signature_s),
+                         (baseline.signature_r, baseline.signature_s))
+        self.assertGreater(passes, 1)
+        return self._first_pages()
+
+
+    def test_certified_finite_approve_signs_after_its_review(self):
+        program, arguments = self._allowance(self.APPROVE, 42)
+        shown = self._allowance_signed(program, arguments)
+        self.assertEqual(shown[0], ("Token approval",
+                         "Contract 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\n"
+                         "Spender 0x%s\nAmount in base units: 42" %
+                         OTHER_ADDRESS.hex()))
+        self.assertNotIn("UNLIMITED approval", [s[0] for s in shown])
+        fields = [s for s in shown
+                  if s[0] in ("Contract action", "Signer field")]
+        self.assertEqual(fields, [
+            ("Contract action", "Allow spending"),
+            ("Signer field", "Spender:\n0x" + OTHER_ADDRESS.hex()),
+            ("Signer field", "Amount:\n42")])
+
+    def test_certified_unlimited_approve_warns_before_any_screen(self):
+        # 2^255 and up is UNLIMITED, for approve() and increaseAllowance().
+        for signature in (self.APPROVE, self.INCREASE):
+            for amount in (self.MAX, 1 << 255):
+                program, arguments = self._allowance(signature, amount)
+                shown = self._allowance_signed(program, arguments)
+                self.assertEqual((signature, amount, shown[0]),
+                                 (signature, amount, self.UNLIMITED))
+                self.assertEqual(
+                    [s[0] for s in shown].count("UNLIMITED approval"), 1)
+                self.assertIn(("Contract action", "Allow spending"), shown)
+
+    def test_declining_a_certified_unlimited_approve_signs_nothing(self):
+        program, arguments = self._allowance(self.APPROVE, self.MAX)
+        envelope = self._preload(program)
+        result, _, _, _ = self._walk(
+            self._allowance_start(program[38:42]), envelope,
+            arguments=arguments, cancel_title="UNLIMITED approval")
+        assert_failure(self, result, types.Failure_ActionCancelled,
+                       "Signing cancelled by user")
+        self.assertEqual([s[0] for s in self.screens], ["UNLIMITED approval"])
+
+    def test_certified_approve_with_a_dirty_spender_word_is_refused(self):
+        # Refused before any screen: the address word does not decode (and
+        # the allowance policy refuses a dirty spender word in any case).
+        program, arguments = self._allowance(
+            self.APPROVE, self.MAX, spender=b"\x01" + bytes(11) + OTHER_ADDRESS)
+        envelope = self._preload(program)
+        result, buttons, _, _ = self._walk(
+            self._allowance_start(program[38:42]), envelope,
+            arguments=arguments)
+        assert_failure(self, result, types.Failure_SyntaxError,
+                       "ERC-7730 calldata does not match definition")
+        self.assertEqual(buttons, 0)
+
+    def test_certified_approve_words_swapped_in_a_later_pass_are_refused(self):
+        # The allowance facts come from the first pass; every later pass,
+        # the signing pass included, must match the digest it fixed. An
+        # unlimited amount or a dirty spender word slipped into any of them
+        # is refused, with no UNLIMITED warning and no signature.
+        program, arguments = self._allowance(self.APPROVE, 42)
+        start = self._allowance_start(program[38:42])
+        envelope = self._preload(program)
+        result, _, passes, _ = self._walk(start, envelope, arguments=arguments)
+        self.assertTrue(result.HasField("signature_r"))
+        self.assertGreater(passes, 1)
+        unlimited = self._word(OTHER_ADDRESS) + self._word(self.MAX)
+        dirty = b"\x01" + bytes(11) + OTHER_ADDRESS + self._word(42)
+        for swapped in (unlimited, dirty):
+            for altered in range(2, passes + 1):
+                envelope = self._preload(program)
+                result, _, _, _ = self._walk(
+                    start, envelope, arguments=arguments,
+                    altered=(altered, swapped))
+                assert_failure(self, result, types.Failure_SyntaxError,
+                               "ERC-7730 calldata does not match definition")
+                self.assertNotIn("UNLIMITED approval",
+                                 [s[0] for s in self.screens])
+
+    def test_plain_approve_still_needs_its_68_bytes_up_front(self):
+        # Without a definition, approve() and increaseAllowance() carry both
+        # words in their first chunk, or are refused before any screen; a
+        # certified approve signed just before changes nothing.
+        for signature in (self.APPROVE, self.INCREASE):
+            program, arguments = self._allowance(signature, self.MAX)
+            start = self._allowance_start(program[38:42])
+            for _ in range(2):
+                result, buttons, _, _ = self._walk(start, arguments=arguments)
+                assert_failure(self, result, types.Failure_SyntaxError,
+                               "Approval requires at least 68 initial bytes")
+                self.assertEqual(buttons, 0)
+                self._allowance_signed(program, arguments)
+
+    def test_certified_dirty_approve_word_is_malformed(self):
+        # A definition whose first argument is no address decodes a dirty
+        # spender word; the allowance policy refuses it before any screen.
+        self.requires_firmware("7.17.0")
+        signature = "approve(uint256 spender,uint256 amount)"
+        program = bytearray(erc7730_compiler.compile_calldata(
+            {"display": {"formats": {signature: {
+                "intent": "Allow spending", "fields": [
+                    {"path": "spender", "label": "Spender", "format": "raw"},
+                    {"path": "amount", "label": "Amount", "format": "raw"}]}}}},
+            signature, 1, self.USDC))
+        program[38:42] = bytes.fromhex("095ea7b3")
+        program = bytes(program)
+        envelope = self._preload(program)
+        result, buttons, _, _ = self._walk(
+            self._allowance_start(program[38:42]), envelope,
+            arguments=b"\x01" + bytes(11) + OTHER_ADDRESS + self._word(42))
+        assert_failure(self, result, types.Failure_SyntaxError,
+                       "Malformed ERC20 approval")
+        self.assertEqual(buttons, 0)
+
+    def test_certified_approve_with_fewer_arguments_reads_the_amount_word(self):
+        # A definition declaring approve(address) with trailing data allowed
+        # still gets the policy on the real amount word, then shows that word
+        # as the extra data.
+        self.requires_firmware("7.17.0")
+        signature = "approve(address spender)"
+        program = bytearray(erc7730_compiler.compile_calldata(
+            {"display": {"formats": {signature: {
+                "intent": "Allow spending", "fields": [
+                    {"path": "spender", "label": "Spender",
+                     "format": "addressName"}]}}}},
+            signature, 1, self.USDC, trailing_data=True))
+        program[38:42] = bytes.fromhex("095ea7b3")
+        arguments = self._word(OTHER_ADDRESS) + self._word(self.MAX)
+        shown = self._allowance_signed(bytes(program), arguments)
+        self.assertEqual(shown[0], self.UNLIMITED)
+        self.assertIn(self._extra_data(self._word(self.MAX)), shown)
+
+    NFT_APPROVE = "approve(address to,uint256 tokenId)"
+
+    def _nft_approve(self, fields):
+        return erc7730_compiler.compile_calldata(
+            {"display": {"formats": {self.NFT_APPROVE: {
+                "intent": "Approve NFT", "fields": fields}}}},
+            self.NFT_APPROVE, 1, self.USDC)
+
+    def test_runtime_nft_approve_of_a_high_token_id_still_warns_unlimited(self):
+        # ERC-721 approve(to, tokenId) shares approve()'s selector. Only a
+        # KeepKey-certified definition may say the second word is a token id
+        # and so not an UNLIMITED allowance: the device cannot tell an ERC-721
+        # contract from an ERC-20 one. This runtime signer's definition is
+        # annotation only, so an ENS-style id of 2^255 or more still gets the
+        # device's UNLIMITED warning first (the certified exemption is pinned
+        # by the firmware unit test Erc7730Workflow.TokenIdExemption...).
+        self.requires_firmware("7.17.0")
+        operator = {"path": "to", "label": "Operator", "format": "addressName"}
+        token = {"path": "tokenId", "label": "Token", "format": "nftName",
+                 "params": {"collectionPath": "@.to"}}
+        token_id = (1 << 255) + 1001
+        arguments = self._word(OTHER_ADDRESS) + self._word(token_id)
+        shown = self._allowance_signed(self._nft_approve([operator, token]),
+                                       arguments)
+        self.assertEqual(shown[0], self.UNLIMITED)
+        self.assertEqual(
+            [s for s in shown if s[0] in ("Contract action", "Signer field")], [
+                ("Contract action", "Approve NFT"),
+                ("Signer field", "Operator:\n0x" + OTHER_ADDRESS.hex()),
+                ("Signer field", "Token:\nToken ID %d\nCollection\n"
+                 "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" % token_id)])
+        # Shown any other way as well, the word is still an allowance amount.
+        raw = {"path": "tokenId", "label": "Raw", "format": "raw"}
+        shown = self._allowance_signed(
+            self._nft_approve([operator, token, raw]), arguments)
+        self.assertEqual(shown[0], self.UNLIMITED)
+        # ...and a dirty operator word is refused as for any approve().
+        envelope = self._preload(self._nft_approve([operator, token]))
+        result, buttons, _, _ = self._walk(
+            self._allowance_start(bytes.fromhex("095ea7b3")), envelope,
+            arguments=b"\x01" + bytes(11) + OTHER_ADDRESS +
+            self._word(token_id))
+        assert_failure(self, result, types.Failure_SyntaxError,
+                       "ERC-7730 calldata does not match definition")
+        self.assertEqual(buttons, 0)
 
     def test_inner_call_without_a_definition_is_blind_in_715(self):
         self.requires_firmware_below("7.16.0")  # 7.16 refuses instead
@@ -1079,6 +1334,60 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
         self.assertIn(("Signer field", "Data:\nShown above in full: 200 bytes"),
                       self._first_pages())
 
+    PERMIT = ("Permit(address owner,address spender,uint256 value,"
+              "uint256 nonce,uint256 deadline)")
+
+    def test_typed_data_to_is_the_verifying_contract(self):
+        # 7.17: in typed data @.to is the domain's verifyingContract, the
+        # deployment the definition is bound to, so an ERC-2612 permit names
+        # its token by the contract it is signed for.
+        self.requires_firmware("7.17.0")
+        doc = {
+            "types": {
+                "EIP712Domain": [
+                    {"name": "name", "type": "string"},
+                    {"name": "version", "type": "string"},
+                    {"name": "chainId", "type": "uint256"},
+                    {"name": "verifyingContract", "type": "address"}],
+                "Permit": [
+                    {"name": "owner", "type": "address"},
+                    {"name": "spender", "type": "address"},
+                    {"name": "value", "type": "uint256"},
+                    {"name": "nonce", "type": "uint256"},
+                    {"name": "deadline", "type": "uint256"}]},
+            "primaryType": "Permit",
+            "domain": {"name": "USD Coin", "version": "2", "chainId": 1,
+                       "verifyingContract": "0x" + self.USDC.hex()},
+            "message": {"owner": "0x" + ADDRESS.hex(),
+                        "spender": "0x" + OTHER_ADDRESS.hex(),
+                        "value": 1500000, "nonce": 0,
+                        "deadline": 1900000000}}
+        program = erc7730_compiler.compile_eip712(
+            {"display": {"formats": {self.PERMIT: {
+                "intent": "Authorize spending", "fields": [
+                    {"path": "spender", "label": "Spender",
+                     "format": "addressName"},
+                    {"path": "value", "label": "Amount",
+                     "format": "tokenAmount",
+                     "params": {"tokenPath": "@.to"}},
+                    {"path": "@.to", "label": "Token",
+                     "format": "addressName"}]}}}},
+            doc)
+        start = eth.EthereumSignTypedData(
+            address_n=PATH, primary_type="Permit", metamask_v4_compat=True)
+        baseline, _, _, _ = self._walk(start, doc=doc)
+        self.assertIsInstance(baseline, eth.EthereumTypedDataSignature)
+        envelope = self._preload(program)
+        result, _, _, _ = self._walk(start, envelope, doc)
+        self.assertIsInstance(result, eth.EthereumTypedDataSignature)
+        self.assertEqual(result.signature, baseline.signature)
+        self.assertEqual(
+            [s for s in self._first_pages() if s[0] == "Signer field"], [
+                ("Signer field", "Spender:\n0x" + OTHER_ADDRESS.hex()),
+                ("Signer field", "Amount:\n1.5 USDC"),
+                ("Signer field", "Token:\n0xA0b86991c6218b36c1d19D4a2e9Eb0cE"
+                                 "3606eB48")])
+
     # 7.17: a definition may allow bytes after the ABI-encoded arguments, as
     # referral and integrator tags (1inch, Morpho vaults) append. The review
     # says they exist; a definition that does not allow them is refused.
@@ -1092,6 +1401,65 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                     {"path": "receiver", "label": "Receiver",
                      "format": "addressName"}]}}}},
             self.DEPOSIT, 1, ADDRESS, trailing_data=trailing_data)
+
+    @staticmethod
+    def _extra_data(tag):
+        """Firmware discloses every byte of an accepted suffix."""
+        if len(tag) == 1:
+            text = ("1 more byte follows the arguments. The description "
+                    "above does not cover it")
+        else:
+            text = ("%d more bytes follow the arguments. The description "
+                    "above does not cover them" % len(tag))
+        return ("Extra data", text + ":\n0x" + tag.hex())
+
+    def test_allowed_trailing_bytes_are_shown(self):
+        self.requires_firmware("7.17.0")
+        arguments = self._word(42) + self._word(OTHER_ADDRESS)
+        for tag in (b"\x01", bytes.fromhex("0bad1dea"), bytes(range(24)),
+                    bytes(32), bytes(range(40)), bytes(range(128))):
+            self._certified(self._deposit(True), arguments + tag)
+            shown = [s for s in self._first_pages()
+                     if s[0] in ("Signer field", "Extra data")]
+            self.assertEqual(shown, [
+                ("Signer field", "Assets:\n42"),
+                ("Signer field", "Receiver:\n0x" + OTHER_ADDRESS.hex()),
+                self._extra_data(tag)])
+        # Without a tag there is nothing to say.
+        self._certified(self._deposit(True), arguments)
+        self.assertNotIn("Extra data", [s[0] for s in self.screens])
+
+    def test_overlong_suffix_is_refused_before_review(self):
+        self.requires_firmware("7.17.0")
+        program = self._deposit(True)
+        for size in (129, 512):
+            arguments = self._word(42) + self._word(OTHER_ADDRESS) + bytes(size)
+            envelope = self._preload(program)
+            result, buttons, _, _ = self._walk(
+                self._audit_start(program, 4 + len(arguments)), envelope,
+                arguments=arguments)
+            assert_failure(self, result, types.Failure_SyntaxError,
+                           "ERC-7730 calldata does not match definition")
+            self.assertEqual(buttons, 0)
+
+    def test_a_suffix_altered_in_any_pass_is_refused(self):
+        # The suffix is bound by the reviewed digest like the arguments.
+        self.requires_firmware("7.17.0")
+        program = self._deposit(True)
+        arguments = (self._word(42) + self._word(OTHER_ADDRESS) +
+                     bytes.fromhex("0bad1dea"))
+        start = self._audit_start(program, 4 + len(arguments))
+        envelope = self._preload(program)
+        result, _, passes, _ = self._walk(start, envelope, arguments=arguments)
+        self.assertTrue(result.HasField("signature_r"))
+        self.assertGreater(passes, 1)
+        for altered in range(1, passes + 1):
+            envelope = self._preload(program)
+            result, _, _, _ = self._walk(
+                start, envelope, arguments=arguments,
+                altered=(altered, arguments[:-4] + bytes.fromhex("deadbeef")))
+            assert_failure(self, result, types.Failure_SyntaxError,
+                           "ERC-7730 calldata does not match definition")
 
     def test_trailing_bytes_are_refused_unless_the_definition_allows(self):
         self.requires_firmware("7.17.0")
@@ -1136,6 +1504,13 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
             trailing_data=True)
         self._exec_certified(arguments, erc7730.Catalog((outer_def, inner_def)))
         self.assertIn(("Inner field", "Amount:\n1.5 USDC"), self._first_pages())
+
+    def test_declining_the_extra_data_screen_signs_nothing(self):
+        self.requires_firmware("7.17.0")
+        self._declined(self._deposit(True),
+                       self._word(42) + self._word(OTHER_ADDRESS) + b"\x01",
+                       "Extra data")
+        self.assertEqual(self.screens[-1], self._extra_data(b"\x01"))
 
     def test_multiline_values_split_between_lines(self):
         # A label of 64 non-ASCII bytes escapes to 256 characters, leaving 93
@@ -1457,6 +1832,8 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                  "bytes signatures)")
     SAFE_MODULE_EXEC = ("execTransactionFromModule(address to,uint256 value,"
                         "bytes data,uint8 operation)")
+    SAFE_MODULE_EXEC_DATA = ("execTransactionFromModuleReturnData(address to,"
+                             "uint256 value,bytes data,uint8 operation)")
     # Zodiac Roles: sent by an EOA, executed by the Safe with `operation`.
     ROLES_EXEC = ("execTransactionWithRole(address to,uint256 value,"
                   "bytes data,uint8 operation,bytes32 roleKey,"
@@ -1498,6 +1875,78 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                 self._word(320 + len(tail)))
         return (head + tail + self._word(len(signatures)) + signatures +
                 bytes(-len(signatures) % 32)), outer_def, inner_def
+
+    def _after_intent(self, pages):
+        """The pages after the outer intent, which must come first."""
+        titles = [page[0] for page in pages]
+        return pages[titles.index("Contract action") + 1:]
+
+    def test_safe_delegatecall_is_named_and_refused(self):
+        self.requires_firmware("7.17.0")
+        for signature in (self.SAFE_EXEC, self.SAFE_MODULE_EXEC,
+                          self.SAFE_MODULE_EXEC_DATA, self.ROLES_EXEC):
+            for operation in (1, 2):
+                arguments, outer_def, inner_def = self._safe_exec(
+                    signature, operation)
+                depths = []
+
+                class Recording(erc7730.Catalog):
+                    def chunk(self, request):
+                        depths.append(request.recursion_depth)
+                        return erc7730.Catalog.chunk(self, request)
+                outer = self._exec_outer[0]
+
+                def preload():
+                    erc7730.preload(self.client, outer_def)
+                    self._drop_setup_screenshots()
+                    return b""
+                self._refused(outer, arguments,
+                              "DELEGATECALL cannot be clear-signed",
+                              preload=preload,
+                              catalog=Recording((outer_def, inner_def)))
+                titles = [s[0] for s in self.screens]
+                self.assertEqual(self._after_intent(self._first_pages()),
+                                 [self.DELEGATECALL])
+                self.assertNotIn("Inner action", titles)
+                self.assertNotIn("Inner signer", titles)
+                self.assertNotIn("Inner field", titles)
+                self.assertEqual(max(depths), 0)
+
+    def test_safe_call_a_definition_does_not_embed_is_refused(self):
+        # A definition that shows `data` raw is not clear-signing a Safe call.
+        self.requires_firmware("7.17.0")
+        fields = [{"path": "to", "label": "To", "format": "raw"},
+                  {"path": "data", "label": "Data", "format": "raw"}]
+        for signature in (self.SAFE_MODULE_EXEC, self.ROLES_EXEC):
+            for operation in (1, 0):
+                arguments, outer_def, _ = self._safe_exec(
+                    signature, operation, fields)
+                erc7730.preload(self.client, outer_def)
+                self._drop_setup_screenshots()
+                start = self._audit_start(self._exec_outer[0],
+                                          4 + len(arguments))
+                result, _, _, _ = self._walk(
+                    start, b"", arguments=arguments,
+                    catalog=erc7730.Catalog((outer_def,)))
+                assert_failure(self, result, types.Failure_SyntaxError,
+                               "Safe call or refund not shown")
+                self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
+
+    def test_declining_the_delegatecall_screen_cancels(self):
+        self.requires_firmware("7.17.0")
+        for fields in (None, [{"path": "to", "label": "To", "format": "raw"}]):
+            arguments, outer_def, inner_def = self._safe_exec(
+                self.SAFE_MODULE_EXEC, 1, fields)
+            outer = self._exec_outer[0]
+            erc7730.preload(self.client, outer_def)
+            self._drop_setup_screenshots()
+            start = self._audit_start(outer, 4 + len(arguments))
+            result, _, _, _ = self._walk(
+                start, b"", arguments=arguments, cancel_title="DELEGATECALL",
+                catalog=erc7730.Catalog((outer_def, inner_def)))
+            assert_failure(self, result, types.Failure_ActionCancelled,
+                           "Signing cancelled by user")
+            self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
 
     def test_safe_call_is_still_clear_signed(self):
         self.requires_firmware("7.17.0")
@@ -1661,10 +2110,108 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                 ["Recipient:\n0x" + OTHER_ADDRESS.hex(),
                  "Amount:\n" + str(amount), "Fee:\n" + str(fee)])
 
+    # 7.17 (D-020): embedded calls nested two levels below the transaction
+    # and inside iterations, an embedded call with no data, and the RECIPIENT
+    # and TX_VALUE constraints, over real calldata. Each signs the same
+    # transaction on the ordinary path first and requires the same signature.
+    # The arguments of mainnet tx 0x27ee4abbee000e5c7d26d11ea41d826756e57540
+    # 977ec423c900e34bd13f480c: SwapRouter02 multicall(deadline,
+    # [exactInput, unwrapWETH9]).
+    ROUTER02_MULTICALL_ARGS = bytes.fromhex(
+        "000000000000000000000000000000000000000000000000000000006ae3d83c"
+        "0000000000000000000000000000000000000000000000000000000000000040"
+        "0000000000000000000000000000000000000000000000000000000000000002"
+        "0000000000000000000000000000000000000000000000000000000000000040"
+        "00000000000000000000000000000000000000000000000000000000000001a0"
+        "0000000000000000000000000000000000000000000000000000000000000124"
+        "b858183f00000000000000000000000000000000000000000000000000000000"
+        "0000002000000000000000000000000000000000000000000000000000000000"
+        "0000008000000000000000000000000000000000000000000000000000000000"
+        "000000020000000000000000000000000000000000000000000001e90a8d027c"
+        "9ee99999000000000000000000000000000000000000000000000000340c6aa0"
+        "af5469e800000000000000000000000000000000000000000000000000000000"
+        "000000424c9edd5852cd905f086c759e8383e09bff1e68b3000064a0b86991c6"
+        "218b36c1d19d4a2e9eb0ce3606eb480001f4c02aaa39b223fe8d0a0e5c4f27ea"
+        "d9083c756cc20000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000044"
+        "49404b7c000000000000000000000000000000000000000000000000340c6aa0"
+        "af5469e8000000000000000000000000b3ddec0ccc5c3ba733fcdf5a15f98c95"
+        "ec5a5fdb00000000000000000000000000000000000000000000000000000000")
+    # Mainnet tx 0x8f5df072258c8b3a1dbeb89d61df6e6be3a997a3f2b167614ad03a416
+    # cf9400f: SafeProxyFactory 1.4.1 createProxyWithNonce of a 1-of-2 Safe.
+    SAFE_CREATE_ARGS = bytes.fromhex(
+        "00000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c762"
+        "0000000000000000000000000000000000000000000000000000000000000060"
+        "87818588a63dc1031b9d46b1ba35b204eff451a125dd8cc312e8f32f956a1736"
+        "0000000000000000000000000000000000000000000000000000000000000184"
+        "b63e800d00000000000000000000000000000000000000000000000000000000"
+        "0000010000000000000000000000000000000000000000000000000000000000"
+        "0000000100000000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "00000160000000000000000000000000fd0732dc9e303f09fcef3a7388ad10a8"
+        "3459ec9900000000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "00000002000000000000000000000000e4f420a0786451a10bf2fd4702e9b766"
+        "32c081090000000000000000000000003ef438c34ce51a697a24247fe033c456"
+        "2c94f0fd00000000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000")
+    # Mainnet tx 0x08c3fb8c366cb80588b334e3c43bf4240dc7243160b96dff4d7b7f03c
+    # f8ff720: Safe{Wallet}'s 1.4.1 creation, whose setup() module call
+    # DELEGATECALLs SafeToL2Setup.setupToL2.
+    SAFE_CREATE_L2_SETUP_ARGS = bytes.fromhex(
+        "00000000000000000000000041675c099f32341bf84bfc5382af534df5c7461a"
+        "0000000000000000000000000000000000000000000000000000000000000060"
+        "0000000000000000000000000000000000000000000000000000000000000004"
+        "0000000000000000000000000000000000000000000000000000000000000204"
+        "b63e800d00000000000000000000000000000000000000000000000000000000"
+        "0000010000000000000000000000000000000000000000000000000000000000"
+        "00000002000000000000000000000000bd89a1ce4dde368ffab0ec35506eece0"
+        "b1ffdc5400000000000000000000000000000000000000000000000000000000"
+        "000001a0000000000000000000000000fd0732dc9e303f09fcef3a7388ad10a8"
+        "3459ec9900000000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "000000000000000000000000000000005afe7a11e70000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "00000004000000000000000000000000bf0bdf3801794d81a0253ec56f5be14b"
+        "d9e15fc6000000000000000000000000575b921289484c6db476cbc4ce49db30"
+        "572c3260000000000000000000000000bea6c4bc16257d416e5b5fcc49f35505"
+        "9cb52d5800000000000000000000000059f5fad60115845b3030774da2584d35"
+        "0bec5b0300000000000000000000000000000000000000000000000000000000"
+        "00000024fe51f64300000000000000000000000029fcb43b46531bca003ddc8f"
+        "cb67ffe91900c762000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000")
+    SAFE_141 = bytes.fromhex("41675c099f32341bf84bfc5382af534df5c7461a")
+    SAFE_TO_L2_SETUP = bytes.fromhex("bd89a1ce4dde368ffab0ec35506eece0b1ffdc54")
+    # The swaps.pro request of 2026-10-29: CoW EthFlow createOrder selling
+    # 10 ETH for USDC.
+    COW_ORDER_ARGS = bytes.fromhex(
+        "000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+        "0000000000000000000000009858effd232b4033e47d90003d41ec34ecaeda94"
+        "0000000000000000000000000000000000000000000000008ac7230489e80000"
+        "000000000000000000000000000000000000000000000000000000055f39e075"
+        "048680e79dfa12d06c2362b19faa34b7c754a3ed153d204656c48f82e84d4e60"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "000000000000000000000000000000000000000000000000000000006ae3c1e0"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "000000000000000000000000000000000000000000000000000000009f9f3f72")
+    ROUTER02 = bytes.fromhex("68b3465833fb72a70ecdf485e0e4c7bd8665fc45")
+    SAFE_L2 = bytes.fromhex("29fcb43b46531bca003ddc8fcb67ffe91900c762")
     MULTICALL = "multicall(uint256 deadline,bytes[] data)"
     EXACT_INPUT = ("exactInput((bytes path,address recipient,uint256 amountIn,"
                    "uint256 amountOutMinimum) params)")
     UNWRAP = "unwrapWETH9(uint256 amountMinimum,address recipient)"
+    CREATE_PROXY = ("createProxyWithNonce(address _singleton,bytes initializer,"
+                    "uint256 saltNonce)")
+    SETUP = ("setup(address[] _owners,uint256 _threshold,address to,bytes data,"
+             "address fallbackHandler,address paymentToken,uint256 payment,"
+             "address paymentReceiver)")
+    CREATE_ORDER = ("createOrder((address buyToken,address receiver,"
+                    "uint256 sellAmount,uint256 buyAmount,bytes32 appData,"
+                    "uint256 feeAmount,uint32 validTo,bool partiallyFillable,"
+                    "int64 quoteId) order)")
 
     def _program(self, signature, intent, fields, address=ADDRESS):
         return erc7730_compiler.compile_calldata(
@@ -1692,6 +2239,27 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
                      address)]
         return outer, steps
 
+    def _signed_with(self, outer, inner, arguments, value=b""):
+        self._load_signer()
+        outer_def = self._definition(outer, self._envelope(outer))
+        catalog = Recording([outer_def] + [
+            self._exec_inner_catalog(program) for program in inner])
+
+        def preload():
+            erc7730.preload(self.client, outer_def)
+            self._drop_setup_screenshots()
+            return b""
+        start = self._audit_start(outer, 4 + len(arguments))
+        start.value = value
+        baseline, _, _, _ = self._walk(start, arguments=arguments)
+        self.assertTrue(baseline.HasField("signature_r"))
+        preload()
+        catalog.depths = []
+        result, _, _, _ = self._walk(start, arguments=arguments,
+                                     catalog=catalog)
+        self.depths = catalog.depths
+        return result, baseline
+
     def _shown(self):
         """The review's own screens, numbered titles included."""
         return [s for s in self._first_pages() if s[0] in (
@@ -1700,7 +2268,7 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
 
     def test_717_refuses_extended_multicall_definition(self):
         # The 7.17 release verifier's refusal. Alpha 7.17 executes the
-        # extended definition, so this never runs here.
+        # extended definition (next test), so this never runs here.
         self.requires_firmware("7.17.0")
         self.requires_firmware_below("7.17.0")
         outer, _ = self._router02(ADDRESS)
@@ -1708,3 +2276,184 @@ class TestMsgEthereumErc7730Runtime(Erc7730Harness, common.KeepKeyTest):
         result = self._raw_preload(self._envelope(outer))
         assert_failure(self, result, types.Failure_SyntaxError,
                        "Invalid certified ERC-7730 definition")
+
+    def test_717_every_multicall_step_is_clear_signed(self):
+        self.requires_firmware("7.17.0")
+        outer, steps = self._router02(ADDRESS)
+        result, baseline = self._signed_with(outer, steps,
+                                             self.ROUTER02_MULTICALL_ARGS)
+        self.assertEqual((result.signature_r, result.signature_s),
+                         (baseline.signature_r, baseline.signature_s))
+        self.assertEqual(self.depths, [1, 1])
+        shown = [s for s in self._shown()
+                 if s[0] not in ("Runtime signer", "Inner signer")]
+        self.assertEqual([s[0] for s in shown], [
+            "Contract action", "Signer field", "Signer field 1 of 2",
+            "Inner action", "Inner field", "Inner field",
+            "Signer field 2 of 2", "Inner action", "Inner field",
+            "Inner field"])
+        self.assertEqual(shown[1][1],
+                         "Deadline:\n2026-10-29 23:35:24 UTC\n(1793316924)")
+        self.assertTrue(shown[2][1].startswith(
+            "Step:\nTo 0x" + ADDRESS.hex() + "\nFunction 0xb858183f\n"
+            "Data 292 bytes\nValue 0 Wei\nAs 0x"), shown[2][1])
+        self.assertEqual(shown[5][1], "Minimum out:\n3750489828061637096")
+        self.assertTrue(shown[6][1].startswith(
+            "Step:\nTo 0x" + ADDRESS.hex() + "\nFunction 0x49404b7c\n"
+            "Data 68 bytes"), shown[6][1])
+        self.assertEqual(shown[8][1], "Minimum:\n3.750489828061637096 ETH")
+        # RECIPIENT: the ETH goes to the capture's account, not this wallet.
+        self.assertEqual(shown[9][1],
+                         "Recipient:\n0xB3ddeC0cCC5C3ba733FCdf5a15f98c95Ec5a5FdB"
+                         "\nNOT this wallet")
+
+    def _exec_of(self, to, data, operation=0):
+        padded = data + bytes(-len(data) % 32)
+        return (self._word(to) + self._word(0) + self._word(128) +
+                self._word(operation) + self._word(len(data)) + padded)
+
+    def test_717_calls_nest_two_levels_and_no_deeper(self):
+        # A Safe executing the real multicall, whose steps are level 2. A
+        # Safe executing a second Safe executing it is refused at level 3,
+        # which is never asked for.
+        self.requires_firmware("7.17.0")
+        from keepkeylib.signed_metadata import keccak256
+        selector = keccak256(b"execTransaction(address,uint256,bytes,uint8)")[:4]
+        multicall = keccak256(b"multicall(uint256,bytes[])")[:4]
+        second = bytes.fromhex("55" * 20)
+        exec_fields = [
+            {"path": "data", "label": "Transaction", "format": "calldata",
+             "params": {"calleePath": "to", "amountPath": "value",
+                        "spenderPath": "@.to"}},
+            {"path": "operation", "label": "Operation", "format": "raw"}]
+        outer = self._program(self.EXEC, "sign multisig operation",
+                              exec_fields)
+        middle = self._program(self.EXEC, "sign multisig operation",
+                               exec_fields, second)
+        router, steps = self._router02(self.ROUTER02)
+        call = multicall + self.ROUTER02_MULTICALL_ARGS
+        result, baseline = self._signed_with(
+            outer, [router] + steps, self._exec_of(self.ROUTER02, call))
+        self.assertEqual(result.signature_r, baseline.signature_r)
+        self.assertEqual(self.depths, [1, 2, 2])
+        shown = [s for s in self._shown()
+                 if s[0] not in ("Runtime signer", "Inner signer")]
+        self.assertIn(("Inner field", "Minimum:\n3.750489828061637096 ETH"),
+                      shown)
+        self.assertEqual(shown[-1], ("Signer field", "Operation:\n0"))
+        self._load_signer()
+        deeper = self._exec_of(second, selector + self._exec_of(
+            self.ROUTER02, call))
+        result, _ = self._signed_with(outer, [middle, router] + steps, deeper)
+        assert_failure(self, result, types.Failure_Other,
+                       "Inner call cannot be clear-signed")
+        self.assertEqual(self.depths, [1, 2])
+        self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
+
+    def test_717_safe_creation_shows_owners_and_no_module(self):
+        # The registry's createProxyWithNonce and setup() formats over the
+        # real creation: setup() embeds (to, data) = (0, empty), which calls
+        # nothing; the device says so instead of refusing the creation.
+        self.requires_firmware("7.17.0")
+        factory = self._program(self.CREATE_PROXY, "Create Safe", [
+            {"path": "_singleton", "label": "Safe singleton",
+             "format": "addressName"},
+            {"path": "initializer", "label": "Account setup",
+             "format": "calldata", "params": {"calleePath": "_singleton"}}])
+        setup = self._program(self.SETUP, "Setup Safe", [
+            {"path": "_owners.[]", "label": "Signer", "format": "addressName"},
+            {"path": "_threshold", "label": "Threshold", "format": "raw"},
+            {"path": "data", "label": "Module", "format": "calldata",
+             "params": {"calleePath": "to"}}], self.SAFE_L2)
+        result, baseline = self._signed_with(factory, [setup],
+                                             self.SAFE_CREATE_ARGS)
+        if not self.firmware_at_least("7.17.0"):
+            assert_failure(self, result, types.Failure_Other,
+                           "Inner call cannot be clear-signed")
+            self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
+            return
+        self.assertEqual(result.signature_r, baseline.signature_r)
+        inner = [s for s in self._shown() if s[0].startswith("Inner field")]
+        self.assertEqual(inner, [
+            ("Inner field 1 of 2",
+             "Signer:\n0xe4f420A0786451a10bf2Fd4702E9b76632c08109"),
+            ("Inner field 2 of 2",
+             "Signer:\n0x3Ef438C34cE51A697a24247fe033C4562C94F0Fd"),
+            ("Inner field", "Threshold:\n1"),
+            ("Inner field",
+             "Module:\nTo 0x0000000000000000000000000000000000000000\nNo data")])
+
+    def test_717_safe_creation_with_safe_to_l2_setup_signs(self):
+        # Safe{Wallet}'s own creation: setup() DELEGATECALLs SafeToL2Setup
+        # .setupToL2(SafeL2 1.4.1), Safe's deployments pinned on chain 1. The
+        # device says what that does, calmly, and signs; it never asks for
+        # (or shows) a definition of the callee.
+        self.requires_firmware("7.17.0")
+        factory = self._program(self.CREATE_PROXY, "Create Safe", [
+            {"path": "initializer", "label": "Account setup",
+             "format": "calldata", "params": {"calleePath": "_singleton"}}])
+        setup = self._program(self.SETUP, "Setup Safe", [
+            {"path": "_threshold", "label": "Threshold", "format": "raw"},
+            {"path": "data", "label": "Module", "format": "calldata",
+             "params": {"calleePath": "to"}}], self.SAFE_141)
+        to_l2 = self._program("setupToL2(address l2Singleton)",
+                              "Use L2 singleton", [
+            {"path": "l2Singleton", "label": "L2 singleton",
+             "format": "addressName"}], self.SAFE_TO_L2_SETUP)
+        result, baseline = self._signed_with(factory, [setup, to_l2],
+                                             self.SAFE_CREATE_L2_SETUP_ARGS)
+        self.assertEqual(result.signature_r, baseline.signature_r)
+        self.assertEqual(self.depths, [1])
+        pages = self._first_pages()
+        self.assertIn(("Inner field",
+                       "Module:\nTo 0xBD89A1CE4DDe368FFAB0eC35506eEcE0b1fFdc54"
+                       "\nSafe's SafeToL2Setup: off Ethereum, your Safe runs "
+                       "Safe's SafeL2 0x29fcB43b46531BcA003ddC8FCB67FFE91900C762"),
+                      pages)
+        self.assertNotIn("DELEGATECALL", [p[0] for p in pages])
+        self.assertNotIn(("Inner action", "Use L2 singleton"), pages)
+
+        # One byte off (`to` at 208..227, the SafeL2 word's address at
+        # 596..615): no longer Safe's own module. Named and refused.
+        for at in (227, 615):
+            altered = bytearray(self.SAFE_CREATE_L2_SETUP_ARGS)
+            altered[at] ^= 1
+            result, _ = self._signed_with(factory, [setup, to_l2],
+                                          bytes(altered))
+            assert_failure(self, result, types.Failure_Other,
+                           "DELEGATECALL cannot be clear-signed")
+            self.assertEqual(self.depths, [1])
+            self.assertIn("DELEGATECALL",
+                              [p[0] for p in self._first_pages()])
+            self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
+
+    def test_717_cow_order_sells_exactly_the_transaction_value(self):
+        # TX_VALUE: the order's sell amount must be the transaction's value.
+        # On the runtime tier the ordinary Send screen stays.
+        self.requires_firmware("7.17.0")
+        order = self._program(self.CREATE_ORDER, "Sell ETH", [
+            {"path": "order.sellAmount", "label": "Sell", "format": "amount",
+             "params": {"equalsTxValue": True}},
+            {"path": "order.receiver", "label": "Receiver",
+             "format": "addressName", "params": {"recipient": True}},
+            {"path": "order.validTo", "label": "Valid until", "format": "date",
+             "params": {"encoding": "timestamp"}}])
+        ten = (10 * 10 ** 18).to_bytes(8, "big")
+        result, baseline = self._signed_with(order, [], self.COW_ORDER_ARGS,
+                                             value=ten)
+        self.assertEqual(result.signature_r, baseline.signature_r)
+        self.assertEqual(
+            [s for s in self._shown() if s[0] == "Signer field"], [
+                ("Signer field", "Sell:\n10 ETH"),
+                ("Signer field",
+                 "Receiver:\n0x9858EfFD232B4033E47d90003D41EC34EcaEda94\n"
+                 "NOT this wallet"),
+                ("Signer field",
+                 "Valid until:\n2026-10-29 22:00:00 UTC\n(1793311200)")])
+        self.assertIn("Send", [s[0] for s in self.screens])
+        self._load_signer()
+        result, _ = self._signed_with(order, [], self.COW_ORDER_ARGS,
+                                      value=ten[:-1] + b"\x01")
+        assert_failure(self, result, types.Failure_SyntaxError,
+                       "ERC-7730 value does not match the call")
+        self.assertNotIn(types.ButtonRequest_SignTx, self.button_codes)
