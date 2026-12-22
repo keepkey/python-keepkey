@@ -72,11 +72,14 @@
 #   which versions are BURNED                        lib/firmware/storage_versions.inc
 #   which versions have a reader / hit the wipe path lib/firmware/storage.c
 #
-# The V16 numbers in the emulator section describe the format 7.14.x shipped,
-# which is finished history and cannot change. The flash offsets are unchanged
-# by the V20 bump -- V20 keeps V17's layout and puts passkey state in its
-# reserved area at +501 -- so the migration test reads the same way on both
-# lines.
+# The only version number still written down is
+# STORAGE_VERSION_LAST_SHIPPED_FLOOR, and it is a FLOOR, not an equality -- see
+# its comment for why that distinction is the whole argument. (The V16 numbers
+# in the emulator section are a different thing: they describe the format 7.14.x
+# shipped, which is finished history and cannot change. The flash offsets are
+# unchanged by the V20 bump -- V20 keeps V17's layout and puts passkey state in
+# its reserved area at +501 -- so the migration test reads the same way on both
+# lines.)
 #
 # Decoupling is not the same as weakening. The property docs/StorageVersionGate
 # .md exists to protect -- "a bump is a deliberate release act, never an
@@ -158,6 +161,24 @@ FLAG_AUTHDATA_ENCRYPTED = 1 << 19
 # stamp wallets into this band by hand, so a drift between the two would make
 # them exercise a band the firmware does not use.
 STORAGE_VERSION_BTC_ONLY_BASE = 10000
+
+# The lowest value STORAGE_VERSION_LAST_SHIPPED may ever hold. The signed
+# v7.16.0 release wrote storage V20 (v7.14.2 wrote V17); that is a fact about
+# the past and cannot become false, so this is a RATCHET and not a version pin. Raise it when a later release actually
+# ships (the same commit that raises the constant in storage.h); there is no
+# branch on which it needs lowering, and lowering it is the edit this exists to
+# stop.
+#
+# The distinction matters. `assertEqual(17, last_shipped)` is wrong the day
+# 7.16 ships and wrong on any branch that has already bumped it, so it rots and
+# gets "fixed" by whoever the failure inconveniences. `>= 17` is wrong only if
+# somebody deletes history. It still catches the edit docs/StorageVersionGate.md
+# calls the single highest-severity review item in the file: the static assert
+# is STORAGE_VERSION >= STORAGE_VERSION_LAST_SHIPPED, so the way to make a
+# LOWERED storage version compile is to lower LAST_SHIPPED to match it, and
+# both numbers live in the same header where one commit reaches both. An
+# independent witness is the only thing that sees it.
+STORAGE_VERSION_LAST_SHIPPED_FLOOR = 20
 
 # Versions below STORAGE_VERSION_LAST_SHIPPED that no signed, published release
 # ever wrote. Alpha builds and unpublished 7.15 release candidates wrote 18 and
@@ -851,6 +872,31 @@ class TestStorageVersionGateSource(unittest.TestCase):
             % (band, STORAGE_VERSION_BTC_ONLY_BASE))
         self.assertLess(self.version, band)
 
+    def test_last_shipped_never_moves_backwards(self):
+        """STORAGE_VERSION_LAST_SHIPPED is a high-water mark of the FIELD.
+
+        It records the newest format any signed release ever wrote, so it can
+        only rise, and only in the commit that ships. The compile-time assert
+        in storage.c is STORAGE_VERSION >= STORAGE_VERSION_LAST_SHIPPED, and
+        both operands live in the same header -- so the way to make a LOWERED
+        storage version build is to lower this to match, which is exactly the
+        edit that turns every upgrade in the field into a silent wipe.
+        docs/StorageVersionGate.md calls that the highest-severity review item
+        in the file.
+
+        A floor asserted from outside the header is the independent witness.
+        It is not a version pin: it stays true when 7.16 raises the constant to
+        20, and it is only ever raised, never corrected.
+        """
+        self.assertGreaterEqual(
+            self.last_shipped, STORAGE_VERSION_LAST_SHIPPED_FLOOR,
+            "STORAGE_VERSION_LAST_SHIPPED is %d, below the %d that v7.16.0 "
+            "shipped. "
+            "Either a signed release is being un-remembered to make a lowered "
+            "STORAGE_VERSION compile, or the ratchet in this file is wrong -- "
+            "and only one of those two has ever happened."
+            % (self.last_shipped, STORAGE_VERSION_LAST_SHIPPED_FLOOR))
+
     # -- the dispatch -------------------------------------------------------
 
     def test_every_ladder_version_is_dispatched(self):
@@ -1045,7 +1091,8 @@ class TestStorageVersionGateSource(unittest.TestCase):
         declared, and a declaration can be written for any number -- so the one
         thing it may never cover is a format that reached real hardware.
         STORAGE_VERSION_LAST_SHIPPED is where the firmware records how far that
-        reaches.
+        reaches, and STORAGE_VERSION_LAST_SHIPPED_FLOOR keeps that record from
+        being quietly walked back.
 
         A version may only be burned if no signed release wrote it: above the
         last shipped release, or one of NEVER_SHIPPED_VERSIONS.

@@ -955,6 +955,35 @@ SECTIONS = [
           'Enter a non-BIP-39 word ("zz") during cipher recovery with enforce_wordlist=True. '
           'Firmware must reject immediately with Failure instead of silently accepting.',
           ['Wordlist rejection warning']),
+         ('C32', 'test_msg_setpinfailurelimit', 'test_needs_a_pin',
+          'PIN attempt limit needs a PIN',
+          'Without a PIN there is nothing to count, so the device refuses the policy.',
+          []),
+         ('C33', 'test_msg_setpinfailurelimit', 'test_rejects_limit_above_max',
+          'PIN attempt limit range',
+          'A limit above 16 is refused before any screen; 16 and 0 (off) are accepted after the '
+          'owner confirms and enters the current PIN.',
+          []),
+         ('C34', 'test_msg_setpinfailurelimit', 'test_limit_reached_wipes_and_last_try_needs_the_button',
+          'Wrong PINs up to the limit erase the wallet',
+          'With a limit of 2, one wrong PIN leaves the wallet. The try that would erase it first asks '
+          'for the button; declining takes no attempt. A second wrong PIN erases the wallet.',
+          []),
+         ('C35', 'test_msg_setpinfailurelimit', 'test_declined_change_keeps_the_policy',
+          'Declined change keeps the limit',
+          'A limit change the owner declines on the device leaves the stored limit in force.',
+          []),
+         ('C36', 'test_msg_setpinfailurelimit', 'test_turned_off_never_wipes',
+          'Limit turned off never erases',
+          'After the limit is set to 0, wrong PINs only count toward the usual delay and the correct '
+          'PIN still unlocks the wallet.',
+          []),
+         ('C37', 'test_msg_wipecode_setup', 'test_wipe_code_needs_initialized_device',
+          'Duress PIN needs a wallet',
+          'An empty device can hold a PIN, but ChangeWipeCode on it is refused with '
+          '"Device not initialized" before any screen. A duress PIN set there would guard '
+          'nothing and could equal the PIN later chosen for the new wallet.',
+          []),
          ('C38', 'test_msg_wipecode_setup', 'test_setup_pin_equal_to_pre_setup_wipe_code_unlocks',
           'New wallet PIN never erases the wallet',
           'PIN set on an empty device, a duress PIN attempted, then a new wallet created with '
@@ -964,6 +993,13 @@ SECTIONS = [
          ('C39', 'test_msg_features_pin_failures', 'test_absent_without_pin',
           'No PIN, no failure count',
           'With no PIN set, GetFeatures and Initialize leave Features.pin_failures out.',
+          []),
+         ('C40', 'test_msg_features_pin_failures',
+          'test_counts_wrong_pins_and_resets_on_correct_pin',
+          'Failed PINs are readable before the PIN',
+          'Features.pin_failures is 0 after setup, 1 and 2 after two wrong PINs, and 0 again '
+          'after the correct PIN. Reading it never asks for the PIN, so a host can warn about '
+          'the 2^N second wait before it starts.',
           []),
      ]),
 
@@ -3122,11 +3158,13 @@ SECTIONS = [
      'class of defect lives. The mechanism is one function: storage_init() hands flash to '
      'storage_fromFlash(). Historical trees map unknown versions to SUS_Invalid and commit a '
      'reset; trees implementing SUS_TooNew refuse a newer normal-band record without committing. '
-     'This build writes flash format V20; V17, written by v7.14.1, is the shipped floor. '
+     'This build writes flash format V21; V20, written by 7.16, is the shipped floor. '
      '7.15 reverted the RC27 bump to V19 (commit 6bebde7b2) because one boot silently migrated '
-     '17 to 19 and from that moment no downgrade was possible without a wipe. V18, the '
-     'clear-sign identity block, and V19 are burned: this build resets a record stamped '
-     'with either.',
+     '17 to 19 and from that moment no downgrade was possible without a wipe; V18, the '
+     'clear-sign identity block, is dead, and the V19 serializer survives only behind '
+     'STORAGE_PIN_KDF_V19 == 0. U5 independently ratchets the shipped floor at V20: the '
+     'compile-time assert compares two numbers in the same header, and lowering both to make a '
+     'build compile is the edit the SOP calls its highest-severity review item.',
      [
          'THE RULE: recognise every version any shipped firmware ever wrote, and never lower',
          'STORAGE_VERSION. Both ways of breaking it compile cleanly and pass every other test:',
@@ -3217,6 +3255,24 @@ SECTIONS = [
           ['Wipe Device confirm', 'Import Recovery Sentence confirm',
            'Home screen while locked out by the bitcoin-only band: no wallet',
            'Bitcoin Account #0 / Address #0 after the band stamp is removed - the wallet is back']),
+         ('U5', 'test_storage_version_gate', 'test_last_shipped_never_moves_backwards',
+          'STORAGE_VERSION_LAST_SHIPPED never moves backwards',
+          'An independent witness for the number the whole gate turns on. The compile-time '
+          'assert in storage.c compares STORAGE_VERSION against STORAGE_VERSION_LAST_SHIPPED - '
+          'two values in the same header, editable in one commit - so it cannot notice a release '
+          'that raises both. 7.15 deliberately reverted to V17; if V19 (or anything else) '
+          're-lands, this test fails and the bump has to be argued for in review rather than '
+          'discovered in the field. Reads the firmware sources, so it runs even where no '
+          'emulator can be restarted. No screen: it never touches the device, and the empty '
+          'list below says so.\n'
+          '7.16 moves to V20 to hold passkey credentials. It skips 18 and 19 because both were '
+          'ACTIVE formats in alpha builds before 6bebde7b2 reverted to V17 - 18 the clear-sign '
+          'identity block, 19 the PIN-KDF migration - so devices carrying those blobs exist, and '
+          'reusing a number would make this firmware PARSE one as passkey state rather than '
+          'refuse it. Upgrading preserves the wallet; downgrading to 7.15 or earlier erases it, '
+          'which is normal downgrade behaviour and is in the release note rather than left to be '
+          'discovered.',
+          []),
          ('U5b', 'test_storage_version_gate',
           'test_burned_versions_are_dispatched_to_the_wipe_path',
           'A burned format is dispatched, and what it reaches is the wipe',
@@ -3777,9 +3833,19 @@ _TEST_MIN_VERSION = {
      'test_certified_soltoshi_join_untrusted_definition_shows_base_units'): '7.16.0',
     ('test_msg_solana_schema_v2',
      'test_certified_soltoshi_join_ignores_blind_sign_policy'): '7.16.0',
+    ('test_msg_setpinfailurelimit', 'test_needs_a_pin'): '7.17.0',
+    ('test_msg_setpinfailurelimit', 'test_rejects_limit_above_max'): '7.17.0',
+    ('test_msg_setpinfailurelimit',
+     'test_limit_reached_wipes_and_last_try_needs_the_button'): '7.17.0',
+    ('test_msg_setpinfailurelimit', 'test_declined_change_keeps_the_policy'): '7.17.0',
+    ('test_msg_setpinfailurelimit', 'test_turned_off_never_wipes'): '7.17.0',
+    ('test_msg_wipecode_setup',
+     'test_wipe_code_needs_initialized_device'): '7.17.0',
     ('test_msg_wipecode_setup',
      'test_setup_pin_equal_to_pre_setup_wipe_code_unlocks'): '7.17.0',
     ('test_msg_features_pin_failures', 'test_absent_without_pin'): '7.17.0',
+    ('test_msg_features_pin_failures',
+     'test_counts_wrong_pins_and_resets_on_correct_pin'): '7.17.0',
 }
 
 # Intermediate release-stack trees deliberately omit controls that land in a
