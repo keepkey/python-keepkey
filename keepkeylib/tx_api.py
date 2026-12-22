@@ -60,6 +60,8 @@ class TxApi(object):
 
     def fetch_json(self, url, resource, resourceid):
         global cache_dir, offline_only
+        # An API without a URL is cache-only: it never falls back to HTTP.
+        strict = offline_only or self.url is None
         cache_file = None
         if cache_dir:
             fixture_name = '%s_%s_%s.json' % (
@@ -73,20 +75,20 @@ class TxApi(object):
                 with open(cache_file) as f:
                     return json.load(f)
             except OSError as exc:
-                if offline_only:
+                if strict:
                     raise OfflineFixtureError(
                         'Missing offline transaction fixture: '
                         'network=%s resource=%s id=%s path=%s' %
                         (self.network, resource, resourceid, cache_file)
                     ) from exc
             except (TypeError, ValueError) as exc:
-                if offline_only:
+                if strict:
                     raise OfflineFixtureError(
                         'Invalid offline transaction fixture: '
                         'network=%s resource=%s id=%s path=%s' %
                         (self.network, resource, resourceid, cache_file)
                     ) from exc
-        if offline_only:
+        if strict:
             raise OfflineFixtureError(
                 'Offline transaction fixtures are enabled without a fixture '
                 'directory: network=%s resource=%s id=%s' %
@@ -281,3 +283,5 @@ TxApiBitcoinGold = TxApiInsight(network='insight_bitcoingold', url='https://btg.
 TxApiGroestlcoin = TxApiInsight(network='insight_groestlcoin', url='https://groestlsight.groestlcoin.org/api')
 TxApiGroestlcoinTestnet = TxApiInsight(network='insight_groestlcoin_testnet', url='https://groestlsight-test.groestlcoin.org/api')
 TxApiDash = TxApiInsight(network='insight_dash', url='https://dash.coinquery.com/api')
+# Cache only: the DigiDollar fixtures are regtest transactions no public explorer has, so a miss fails
+TxApiDigiByte = TxApiInsight(network='insight_digibyte', url=None)

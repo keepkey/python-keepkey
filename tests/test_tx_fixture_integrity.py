@@ -6,6 +6,7 @@ import socket
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import common  # Configures the absolute, offline-only fixture directory.
 import requests
@@ -44,6 +45,23 @@ class TestTransactionFixtureIntegrity(unittest.TestCase):
                 tx_api.OfflineFixtureError,
                 "network=insight_bitcoin resource=tx id=0{64}"):
             tx_api.TxApiBitcoin.get_tx("0" * 64)
+
+    def test_cache_only_api_never_falls_back_to_http(self):
+        """TxApiDigiByte has no URL: a miss fails closed even when offline
+        mode is off, and no HTTP request is attempted."""
+        saved = (tx_api.cache_dir, tx_api.offline_only)
+        try:
+            with tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(tx_api.requests, "get") as get:
+                for cache in (tmp, None):
+                    tx_api.cache_dir, tx_api.offline_only = cache, False
+                    with self.assertRaisesRegex(
+                            tx_api.OfflineFixtureError,
+                            "network=insight_digibyte resource=tx id=0{64}"):
+                        tx_api.TxApiDigiByte.fetch_json(None, "tx", "0" * 64)
+                self.assertFalse(get.called)
+        finally:
+            tx_api.cache_dir, tx_api.offline_only = saved
 
     def test_network_denial_control_blocks_dns_and_http(self):
         # The only network exception is the emulator transport selected by the

@@ -731,12 +731,19 @@ class ProtocolMixin(object):
 
     @field('address')
     @expect(proto.Address)
-    def get_address(self, coin_name, n, show_display=False, multisig=None, script_type=types.SPENDADDRESS):
+    def get_address(self, coin_name, n, show_display=False, multisig=None, script_type=types.SPENDADDRESS, digidollar=False):
         n = self._convert_prime(n)
         if multisig:
-            return self.call(proto.GetAddress(address_n=n, coin_name=coin_name, show_display=show_display, multisig=multisig, script_type=script_type))
+            msg = proto.GetAddress(address_n=n, coin_name=coin_name, show_display=show_display, multisig=multisig, script_type=script_type)
         else:
-            return self.call(proto.GetAddress(address_n=n, coin_name=coin_name, show_display=show_display, script_type=script_type))
+            msg = proto.GetAddress(address_n=n, coin_name=coin_name, show_display=show_display, script_type=script_type)
+        if digidollar:
+            # Older firmware skips the unknown field and would answer with
+            # the ordinary address of the same path.
+            if proto.Features.CAPABILITY_DIGIDOLLAR_ADDRESS not in self.features.capabilities:
+                raise RuntimeError("Firmware does not support DigiDollar addresses")
+            msg.digidollar = True
+        return self.call(msg)
 
     @field('address')
     @expect(eth_proto.EthereumAddress)

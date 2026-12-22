@@ -183,6 +183,45 @@ class TestNativeCertifiedContacts(common.KeepKeyTest):
         self.exercise('bip122:000000000019d6689c085ae165831e93', address,
                       lambda: self.client.sign_tx('Bitcoin', [inp], [out]))
 
+    def test_digidollar_transfer(self):
+        """A DigiDollar payee is a DigiByte destination: a certified contact
+        for its whole DD address is named before the DD address page."""
+        if 'digidollar-transfer' not in self.firmware_capabilities():
+            self.skipTest('needs capability digidollar-transfer')
+        import test_msg_signtx_digidollar as dd
+        from keepkeylib.tx_api import TxApiDigiByte
+        self.client.set_tx_api(TxApiDigiByte)
+        cls = dd.TestMsgSigntxDigidollar
+        inputs = [cls._input("86'/20'/0'/0/0", dd.T1, 0, 0),
+                  cls._input("86'/20'/0'/0/1", dd.T2, 1, 500000000)]
+        outputs = [cls._payee(), cls._change("86'/20'/0'/1/0", 0),
+                   cls._change("86'/20'/0'/1/1", 490000000),
+                   cls._record(300, 700)]
+        network = 'bip122:4da631f2ac1bed857bd968c67c913978'
+
+        def sign():
+            return self.client.sign_tx('DigiByte', inputs, outputs,
+                                       version=dd.DD_TRANSFER_VERSION)[1]
+
+        self.exercise(network, dd.NODE_B, sign)
+        # The order: the name is the first screen, then exactly the baseline
+        # screens, the DD address page first among them.
+        baseline, signed = self.capture(sign)
+        proof = self.certify(network, dd.NODE_B)
+        self.load(proof)
+        named, result = self.capture(sign)
+        self.assertEqual(signed, result)
+        self.assertTrue(oled_text.shows(named[0], 'Trusted recipient'))
+        self.assertEqual([bytes(f) for f in named[1:]],
+                         [bytes(f) for f in baseline])
+        # Declining the name cancels the transfer.
+        self.load(proof)
+        with self.assertRaises(CallException) as ctx:
+            self.capture(sign, reject=True)
+        self.assertEqual(tuple(ctx.exception.args),
+                         (types.Failure_ActionCancelled,
+                          'Signing cancelled by user.'))
+
     def test_osmosis_send(self):
         from test_msg_osmosis_signtx import make_send
         path = parse_path("m/44'/118'/0'/0/0")

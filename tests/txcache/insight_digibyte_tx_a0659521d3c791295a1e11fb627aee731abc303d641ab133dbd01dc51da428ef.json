@@ -1,0 +1,52 @@
+{
+  "txid": "a0659521d3c791295a1e11fb627aee731abc303d641ab133dbd01dc51da428ef",
+  "hash": "9f4d8bf30e939ac8d5ea426ea0c2e7e2679aae1dfa3de9eb197e611b2270d790",
+  "version": 2,
+  "size": 205,
+  "vsize": 154,
+  "weight": 616,
+  "locktime": 702,
+  "vin": [
+    {
+      "txid": "f074a5838bef5fa10153a355d73c1c7474ee953dbfba17bf9d16c1f480326b00",
+      "vout": 0,
+      "scriptSig": {
+        "asm": "",
+        "hex": ""
+      },
+      "txinwitness": [
+        "fbc16c2ab0e153bb3f13287c033759c7f7fe329c3a86f34611b2a8ba02051fe4b44a7574ddffa71d8bfeecfbd66d324952b6a22ea6828c33b1b73b84563b1a70"
+      ],
+      "sequence": 4294967293
+    }
+  ],
+  "vout": [
+    {
+      "value": 1073.48450000,
+      "n": 0,
+      "scriptPubKey": {
+        "asm": "1 c04decf8ca1eafbd2268309c72fca631e431bcfb4e9e246176309c61a70574c0",
+        "desc": "rawtr(c04decf8ca1eafbd2268309c72fca631e431bcfb4e9e246176309c61a70574c0)#7523mmrz",
+        "hex": "5120c04decf8ca1eafbd2268309c72fca631e431bcfb4e9e246176309c61a70574c0",
+        "address": "dgbrt1pcpx7e7x2r6hm6gngxzw89l9xx8jrr08mf60zgctkxzwxrfc9wnqqp3x9nw",
+        "type": "witness_v1_taproot"
+      }
+    },
+    {
+      "value": 5.00000000,
+      "n": 1,
+      "scriptPubKey": {
+        "asm": "1 7f70c7888378380eaa9870d1c0d4020f086cac281a3c77f7abcfca7ef3441944",
+        "desc": "rawtr(7f70c7888378380eaa9870d1c0d4020f086cac281a3c77f7abcfca7ef3441944)#4574ycj2",
+        "hex": "51207f70c7888378380eaa9870d1c0d4020f086cac281a3c77f7abcfca7ef3441944",
+        "address": "dgbrt1p0acv0zyr0quqa25cwrgup4qzpuyxetpgrg780aatel98au6yr9zqj5tp3s",
+        "type": "witness_v1_taproot"
+      }
+    }
+  ],
+  "hex": "02000000000101006b3280f4c1169dbf17babf3d95ee74741c3cd755a35301a15fef8b83a574f00000000000fdffffff02d05a77fe18000000225120c04decf8ca1eafbd2268309c72fca631e431bcfb4e9e246176309c61a70574c00065cd1d000000002251207f70c7888378380eaa9870d1c0d4020f086cac281a3c77f7abcfca7ef34419440140fbc16c2ab0e153bb3f13287c033759c7f7fe329c3a86f34611b2a8ba02051fe4b44a7574ddffa71d8bfeecfbd66d324952b6a22ea6828c33b1b73b84563b1a70be020000",
+  "blockhash": "f381493f6ed03313ac252d31f7ece8525f9c4ebf09e3f93d3566ee25b07f83e6",
+  "confirmations": 1,
+  "time": 1797768062,
+  "blocktime": 1797768062
+}
