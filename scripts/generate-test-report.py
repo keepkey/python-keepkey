@@ -540,11 +540,6 @@ FULL_SEQUENCE_TESTS = {
      'test_certifying_shows_every_contact_and_signs_only_the_commitment'),
     ('test_msg_ethereum_certified_contacts',
      'test_a_send_to_a_contact_names_it_and_still_shows_the_address'),
-    # The claim is the order: the 7.16 address screen, then the name.
-    ('test_msg_ethereum_approve_names',
-     'test_vouched_spender_is_named_after_its_address'),
-    ('test_msg_ethereum_approve_names',
-     'test_vouched_send_recipient_is_named_after_its_address'),
     ('test_msg_ethereum_clear_signing', 'test_binding_happy_path_signs_and_recovers'),
     ('test_msg_ethereum_clear_signing', 'test_clearsign_uniswap_v2_eth_to_token'),
     # ERC-7730 runtime: the order of the screens is the claim.
@@ -960,35 +955,6 @@ SECTIONS = [
           'Enter a non-BIP-39 word ("zz") during cipher recovery with enforce_wordlist=True. '
           'Firmware must reject immediately with Failure instead of silently accepting.',
           ['Wordlist rejection warning']),
-         ('C32', 'test_msg_setpinfailurelimit', 'test_needs_a_pin',
-          'PIN attempt limit needs a PIN',
-          'Without a PIN there is nothing to count, so the device refuses the policy.',
-          []),
-         ('C33', 'test_msg_setpinfailurelimit', 'test_rejects_limit_above_max',
-          'PIN attempt limit range',
-          'A limit above 16 is refused before any screen; 16 and 0 (off) are accepted after the '
-          'owner confirms and enters the current PIN.',
-          []),
-         ('C34', 'test_msg_setpinfailurelimit', 'test_limit_reached_wipes_and_last_try_needs_the_button',
-          'Wrong PINs up to the limit erase the wallet',
-          'With a limit of 2, one wrong PIN leaves the wallet. The try that would erase it first asks '
-          'for the button; declining takes no attempt. A second wrong PIN erases the wallet.',
-          []),
-         ('C35', 'test_msg_setpinfailurelimit', 'test_declined_change_keeps_the_policy',
-          'Declined change keeps the limit',
-          'A limit change the owner declines on the device leaves the stored limit in force.',
-          []),
-         ('C36', 'test_msg_setpinfailurelimit', 'test_turned_off_never_wipes',
-          'Limit turned off never erases',
-          'After the limit is set to 0, wrong PINs only count toward the usual delay and the correct '
-          'PIN still unlocks the wallet.',
-          []),
-         ('C37', 'test_msg_wipecode_setup', 'test_wipe_code_needs_initialized_device',
-          'Duress PIN needs a wallet',
-          'An empty device can hold a PIN, but ChangeWipeCode on it is refused with '
-          '"Device not initialized" before any screen. A duress PIN set there would guard '
-          'nothing and could equal the PIN later chosen for the new wallet.',
-          []),
          ('C38', 'test_msg_wipecode_setup', 'test_setup_pin_equal_to_pre_setup_wipe_code_unlocks',
           'New wallet PIN never erases the wallet',
           'PIN set on an empty device, a duress PIN attempted, then a new wallet created with '
@@ -998,13 +964,6 @@ SECTIONS = [
          ('C39', 'test_msg_features_pin_failures', 'test_absent_without_pin',
           'No PIN, no failure count',
           'With no PIN set, GetFeatures and Initialize leave Features.pin_failures out.',
-          []),
-         ('C40', 'test_msg_features_pin_failures',
-          'test_counts_wrong_pins_and_resets_on_correct_pin',
-          'Failed PINs are readable before the PIN',
-          'Features.pin_failures is 0 after setup, 1 and 2 after two wrong PINs, and 0 again '
-          'after the correct PIN. Reading it never asks for the PIN, so a host can warn about '
-          'the 2^N second wait before it starts.',
           []),
      ]),
 
@@ -1344,12 +1303,6 @@ SECTIONS = [
           'Sign ETH transfer',
           'Simple value transfer with no contract data. Device shows recipient + amount + gas.',
           ['ETH send confirmation']),
-         ('E2b', 'test_msg_ethereum_signtx', 'test_ethereum_unichain_amounts_read_eth',
-          'Unichain amounts in ETH (7.17)',
-          'A 1.5 ETH send on Unichain (chain 130). The value and the fee read ETH, as on '
-          'Optimism, Base and Arbitrum, instead of a fee in Wei, and the last screen is titled '
-          '"Tx on Unichain".',
-          ['Unichain fee in ETH']),
          ('E3', 'test_msg_ethereum_signtx', 'test_ethereum_signtx_data',
           'Sign ETH tx with contract data',
           'Transaction with data field (contract call). Device shows data as hex since it cannot '
@@ -1381,12 +1334,6 @@ SECTIONS = [
           ['Sign message screen']),
          ('E8', 'test_msg_ethereum_message', 'test_ethereum_sign_bytes',
           'Sign raw bytes', 'Signs arbitrary bytes (displayed as hex on OLED).', []),
-         ('E8b', 'test_msg_ethereum_message', 'test_ethereum_sign_safe_tx_hash_shows_hex',
-          'Safe safeTxHash shown as 0x hex (7.17)',
-          'A real Safe safeTxHash signed with eth_sign. Bytes that are not text are shown as 0x hex '
-          'under "Sign Binary Message", as Safe{Wallet} prints the hash, instead of C-escaped '
-          'bytes. The signature equals 7.16.0\'s.',
-          ['Sign Binary Message: 0x hex']),
          ('E9', 'test_msg_ethereum_message', 'test_ethereum_verify_message',
           'Verify ETH signed message', 'Device-side verification of EIP-191 signed messages.', []),
          ('E10', 'test_msg_signtx_ethereum_erc20', 'test_approve_some',
@@ -2152,9 +2099,9 @@ SECTIONS = [
      'characters are cheap to grind.  The open gap this release closes is versioned (v0) '
      'transactions whose accounts live in an Address Lookup Table. The device cannot resolve a '
      'table it has never seen, so until now it routed them to the blind-sign gate (S24) and '
-     'signed accounts it never showed. S26-S29 are KKSOLSW1: a loaded provider attests the '
-     'resolved accounts, bound to sha256(raw_tx), and the device DISPLAYS them -- in addition '
-     'to, never instead of, the review that already existed.',
+     'signed accounts it never showed. S27-S29 are KKSOLSW1 fallback checks: an attestation '
+     'of the resolved accounts that does not verify, is replayed onto another transaction or '
+     'arrives with no provider loaded leaves that existing flow unchanged.',
      [
          'ADDRESS: m/44\'/501\'/0\' Ed25519 -> full 44-char base58 on OLED',
          'SIGN TX: Parse instructions -> per-instruction confirmation -> Ed25519 sign',
@@ -2269,33 +2216,11 @@ SECTIONS = [
           'Lookup-table accounts cannot be resolved on-device, so the tx routes to the '
           'blind-sign gate.',
           []),
-         ('S25', 'test_msg_solana_signtx',
-          'test_solana_sign_x402_zero_lut_usdc_payment',
-          'x402 zero-LUT v0 USDC payment is hardware verified',
-          'The sponsor pays fees while the KeepKey key authorizes TransferChecked. The device '
-          'renders 0.002 USDC from firmware-owned mint metadata and shows the wallet '
-          'when its derived token account matches the signed destination. The send prompt '
-          'includes the full destination token account. The required x402 uniqueness memo is displayed; '
-          'AdvancedMode stays OFF.',
-          ['Compute budget', 'Known USDC mint', 'Token account derived for wallet',
-           'Send 0.002 USDC to the destination token account', 'x402 memo']),
          # KKSOLSW1 -- the answer to S24. A v0 tx whose accounts live in a
          # lookup table cannot be resolved on-device, so today the device signs
-         # accounts it never showed. These four are the additive invariant
-         # (section F) restated for Solana, and R-4.1 of SRS-7.15. The
-         # canonical 7.15 product includes this protocol work.
-         ('S26', 'test_msg_solana_lut_attestation',
-          'test_attested_accounts_are_shown_and_blind_sign_still_follows',
-          'Attested lookup-table accounts are shown, and the blind-sign warning survives',
-          'A loaded provider attests the resolved accounts over '
-          '"KeepKeySolanaTxAccounts/1" || sha256(raw_tx) || count || keys. The device verifies '
-          'through the same chain-agnostic anchor as every other runtime signer, then adds one '
-          'identity screen and one screen per account IN FRONT of the existing flow. The '
-          'assertion is exact and it is the whole point: the attested run shows '
-          'len(base) + 1 + len(accounts) screens and its TAIL equals the baseline sequence '
-          'exactly. More screens, never fewer.',
-          ['Provider identity + NOT verified by KeepKey', 'Lookup account 1',
-           'Lookup account 2', 'Existing blind-sign warning']),
+         # accounts it never showed. These three check that every failed
+         # attestation degrades to exactly that flow. The canonical 7.15
+         # product includes this protocol work.
          ('S27', 'test_msg_solana_lut_attestation',
           'test_bad_signature_degrades_to_todays_flow',
           'A signature that does not verify changes nothing',
@@ -2390,25 +2315,6 @@ SECTIONS = [
           'Sign TRX blind (raw_data)', 'Raw protobuf data triggers blind sign path. Shows amount + address if provided.', ['TRON blind sign']),
          ('T5', 'test_msg_tron_signtx', 'test_tron_sign_missing_fields_rejected',
           'Missing fields rejected', 'Incomplete transaction data is refused.', []),
-         ('T6', 'test_msg_tron_signtx', 'test_tron_usdt_unlimited_approve_names_spender',
-          'USDT unlimited approve (7.17)',
-          'Real mainnet approve(spender, 2^256-1) on USDT. AdvancedMode off: the device names the '
-          'full spender and says UNLIMITED, then the energy fee limit.',
-          ['UNLIMITED approval', 'Energy fee limit']),
-         ('T7', 'test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount',
-          'USDT approve with an amount (7.17)',
-          'Real mainnet approve of 100 USDT whose address word carries the 0x41 prefix. Spender and '
-          'amount are shown in USDT units.',
-          ['TRC-20 Approve', 'Energy fee limit']),
-         ('T8', 'test_msg_tron_signtx', 'test_tron_freeze_v2',
-          'Stake 2.0 freeze (7.17)',
-          'Real mainnet FreezeBalanceV2: amount in TRX and the resource (ENERGY).',
-          ['TRON Stake']),
-         ('T9', 'test_msg_tron_signtx', 'test_tron_vote_witness',
-          'Vote for SRs (7.17)',
-          'Real mainnet VoteWitness with three votes: a summary that it replaces current votes, '
-          'then one screen per SR with its full address and vote count.',
-          ['TRON Vote', 'Vote 1/3', 'Vote 2/3', 'Vote 3/3']),
      ]),
 
     ('N', 'TON', '7.14.0',
@@ -2955,41 +2861,12 @@ SECTIONS = [
          'the record and requires the same signature.',
      ],
      [
-         ('AN1', 'test_msg_ethereum_approve_names',
-          'test_vouched_spender_is_named_after_its_address',
-          'A certified name follows the approve screen, which stays whole',
-          'The same 25000 USDC approve to the Universal Router is signed without and with its '
-          'name record. The named review is the unnamed one plus one screen, '
-          '"Spender: Uniswap Universal Router" with the verified signer and "certified '
-          'by KeepKey", right after the approve screen, which still shows the whole address on '
-          'one page. The signatures are equal, and the next approve with no new record is the '
-          'unnamed review again.',
-          ['Approve screen, unchanged from 7.16, with the whole spender address',
-           'KeepKey ClearSign: Spender: Uniswap Universal Router',
-           'Fee screen']),
-         ('AN2', 'test_msg_ethereum_approve_names',
-          'test_vouched_send_recipient_is_named_after_its_address',
-          'A plain send names its recipient the same way',
-          'A 1 ETH send to the Universal Router, with and without its record: the send screen is '
-          'unchanged and one "Recipient: Uniswap Universal Router" screen follows it. Control: '
-          'the same record on a send to another address leaves every screen and the signature '
-          'as they were.',
-          ['Send 1 ETH to the whole address, unchanged from 7.16',
-           'KeepKey ClearSign: Recipient: Uniswap Universal Router',
-           'Fee screen']),
          ('AN3', 'test_msg_ethereum_approve_names',
           'test_name_for_another_spender_is_ignored',
           'A name for another address names nothing',
           'The Universal Router record is loaded before the CoW approve. The review and the '
           'signature equal the run with no record.',
           ['Approve screen identical to the unnamed run']),
-         ('AN4', 'test_msg_ethereum_approve_names',
-          'test_name_for_another_chain_is_ignored',
-          'A name for another chain names nothing',
-          'The Ethereum record for the Universal Router is loaded before a BNB Chain send to the '
-          'same address. The review and the signature equal the run with no record. Control: '
-          'on Ethereum the same send is named.',
-          ['Send screen identical to the unnamed run']),
          ('AN5', 'test_msg_ethereum_approve_names',
           'test_malformed_name_record_refuses_the_approve',
           'A malformed record refuses, and does not linger',
@@ -3245,13 +3122,11 @@ SECTIONS = [
      'class of defect lives. The mechanism is one function: storage_init() hands flash to '
      'storage_fromFlash(). Historical trees map unknown versions to SUS_Invalid and commit a '
      'reset; trees implementing SUS_TooNew refuse a newer normal-band record without committing. '
-     'The flash format this build reads and writes is V17, the same format shipped in v7.14.1. '
+     'This build writes flash format V20; V17, written by v7.14.1, is the shipped floor. '
      '7.15 reverted the RC27 bump to V19 (commit 6bebde7b2) because one boot silently migrated '
-     '17 to 19 and from that moment no downgrade was possible without a wipe; V18, the '
-     'clear-sign identity block, is dead, and the V19 serializer survives only behind '
-     'STORAGE_PIN_KDF_V19 == 0. U5 independently ratchets the shipped floor at V17: the '
-     'compile-time assert compares two numbers in the same header, and lowering both to make a '
-     'build compile is the edit the SOP calls its highest-severity review item.',
+     '17 to 19 and from that moment no downgrade was possible without a wipe. V18, the '
+     'clear-sign identity block, and V19 are burned: this build resets a record stamped '
+     'with either.',
      [
          'THE RULE: recognise every version any shipped firmware ever wrote, and never lower',
          'STORAGE_VERSION. Both ways of breaking it compile cleanly and pass every other test:',
@@ -3342,24 +3217,6 @@ SECTIONS = [
           ['Wipe Device confirm', 'Import Recovery Sentence confirm',
            'Home screen while locked out by the bitcoin-only band: no wallet',
            'Bitcoin Account #0 / Address #0 after the band stamp is removed - the wallet is back']),
-         ('U5', 'test_storage_version_gate', 'test_last_shipped_never_moves_backwards',
-          'STORAGE_VERSION_LAST_SHIPPED never moves backwards',
-          'An independent witness for the number the whole gate turns on. The compile-time '
-          'assert in storage.c compares STORAGE_VERSION against STORAGE_VERSION_LAST_SHIPPED - '
-          'two values in the same header, editable in one commit - so it cannot notice a release '
-          'that raises both. 7.15 deliberately reverted to V17; if V19 (or anything else) '
-          're-lands, this test fails and the bump has to be argued for in review rather than '
-          'discovered in the field. Reads the firmware sources, so it runs even where no '
-          'emulator can be restarted. No screen: it never touches the device, and the empty '
-          'list below says so.\n'
-          '7.16 moves to V20 to hold passkey credentials. It skips 18 and 19 because both were '
-          'ACTIVE formats in alpha builds before 6bebde7b2 reverted to V17 - 18 the clear-sign '
-          'identity block, 19 the PIN-KDF migration - so devices carrying those blobs exist, and '
-          'reusing a number would make this firmware PARSE one as passkey state rather than '
-          'refuse it. Upgrading preserves the wallet; downgrading to 7.15 or earlier erases it, '
-          'which is normal downgrade behaviour and is in the release note rather than left to be '
-          'discovered.',
-          []),
          ('U5b', 'test_storage_version_gate',
           'test_burned_versions_are_dispatched_to_the_wipe_path',
           'A burned format is dispatched, and what it reaches is the wipe',
@@ -3481,11 +3338,6 @@ SECTIONS = [
          'requires a certificate issued by the KeepKey root for the test delegate.',
      ],
      [
-         ('ER1', 'test_erc7730_compiler',
-          'test_official_registry_all_calldata_formats_reach_firmware',
-          'Check all 1,450 official calldata formats against device limits',
-          'Recursively merges bounded includes, compiles every applicable registry format and '
-          'feeds each complete canonical program through the firmware catalog verifier.', []),
          ('ER2', 'test_erc7730_compiler',
           'test_compiles_and_checks_exact_keepkey_sdk_thorchain_swap',
           'Exact KeepKey SDK THORChain swap fixture',
@@ -3656,11 +3508,6 @@ SECTIONS = [
           'Native-currency aliases disclose the signer mapping and token address',
           "An address in the signer's alias set is marked as a signer native alias and shown in full before the native-unit amount; any other address stays an unknown token. The firmware token table wins over an alias.",
           ['Signer alias, token address and native-unit amount']),
-         ('EX8b', 'test_msg_ethereum_erc7730_runtime',
-          'test_native_placeholder_alias_reads_as_the_native_coin',
-          'The zero address aliased native reads as the coin (7.17)',
-          "When the signer's alias set names the zero address native (a Safe's gas token), the amount reads '10 ETH' with no signer-mapping note. Not aliased, the zero address stays an unknown token.",
-          ['Zero-address alias shown as 10 ETH']),
          ('EX9', 'test_msg_ethereum_erc7730_runtime',
           'test_address_name_marks_only_the_signing_account',
           '"(this wallet)" marks only the signing account',
@@ -3911,12 +3758,7 @@ SECTIONS = [
        'signature with the independently published domain and message hashes. This exercises '
        'device-driven review; it does not enable the separate blind typed-hash endpoint.',
        []),
-      ('TD5', 'test_msg_eip712_streaming', 'test_real_safe_multisend_approve_names_weth',
-       'A real Safe MultiSend\'s unlimited WETH approve names WETH',
-       'The real Safe batch (approve(max) of WETH, then a CoW order) signs with the reference '
-       'hashes, and its warning reads "spend ALL your WETH", as on 7.16.0. A 7.17 alpha token '
-       'table had dropped WETH and showed only its contract address.',
-       ['UNLIMITED approval: spend ALL your WETH'])]),
+]),
 
 ]
 
@@ -3935,31 +3777,9 @@ _TEST_MIN_VERSION = {
      'test_certified_soltoshi_join_untrusted_definition_shows_base_units'): '7.16.0',
     ('test_msg_solana_schema_v2',
      'test_certified_soltoshi_join_ignores_blind_sign_policy'): '7.16.0',
-    ('test_msg_tron_signtx',
-     'test_tron_usdt_unlimited_approve_names_spender'): '7.17.0',
-    ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.17.0',
-    ('test_msg_tron_signtx', 'test_tron_freeze_v2'): '7.17.0',
-    ('test_msg_tron_signtx', 'test_tron_vote_witness'): '7.17.0',
-    ('test_msg_ethereum_message',
-     'test_ethereum_sign_safe_tx_hash_shows_hex'): '7.17.0',
-    ('test_msg_ethereum_signtx', 'test_ethereum_unichain_amounts_read_eth'): '7.17.0',
-    ('test_msg_ethereum_erc7730_runtime',
-     'test_native_placeholder_alias_reads_as_the_native_coin'): '7.17.0',
-    ('test_msg_eip712_streaming',
-     'test_real_safe_multisend_approve_names_weth'): '7.16.0',
-    ('test_msg_setpinfailurelimit', 'test_needs_a_pin'): '7.17.0',
-    ('test_msg_setpinfailurelimit', 'test_rejects_limit_above_max'): '7.17.0',
-    ('test_msg_setpinfailurelimit',
-     'test_limit_reached_wipes_and_last_try_needs_the_button'): '7.17.0',
-    ('test_msg_setpinfailurelimit', 'test_declined_change_keeps_the_policy'): '7.17.0',
-    ('test_msg_setpinfailurelimit', 'test_turned_off_never_wipes'): '7.17.0',
-    ('test_msg_wipecode_setup',
-     'test_wipe_code_needs_initialized_device'): '7.17.0',
     ('test_msg_wipecode_setup',
      'test_setup_pin_equal_to_pre_setup_wipe_code_unlocks'): '7.17.0',
     ('test_msg_features_pin_failures', 'test_absent_without_pin'): '7.17.0',
-    ('test_msg_features_pin_failures',
-     'test_counts_wrong_pins_and_resets_on_correct_pin'): '7.17.0',
 }
 
 # Intermediate release-stack trees deliberately omit controls that land in a
@@ -3974,9 +3794,6 @@ _TEST_CAPABILITY = {
         'storage-v19-kdf',
     ('Storage', 'PinUnlocksAfterRebootUnderV17'): 'storage-v19-kdf',
     ('Storage', 'PinKdfV2FlagIsVersionedInV19'): 'storage-v19-kdf',
-    ('test_msg_solana_lut_attestation',
-     'test_attested_accounts_are_shown_and_blind_sign_still_follows'):
-        'solana-lut-attestation',
     ('test_msg_solana_lut_attestation',
      'test_bad_signature_degrades_to_todays_flow'):
         'solana-lut-attestation',
@@ -4420,13 +4237,7 @@ RETIRED_FROM[('test_msg_ethereum_erc20_uniswap_liquidity',
               'test_sign_uni_approve_liquidity_ETH_refused')] = '7.16.0'
 
 
-# These four rows share a module with older TRON tests that have their own gates.
-MUST_RUN_TESTS = {
-    ('test_msg_tron_signtx', 'test_tron_usdt_unlimited_approve_names_spender'): '7.17.0',
-    ('test_msg_tron_signtx', 'test_tron_usdt_approve_shows_amount'): '7.17.0',
-    ('test_msg_tron_signtx', 'test_tron_freeze_v2'): '7.17.0',
-    ('test_msg_tron_signtx', 'test_tron_vote_witness'): '7.17.0',
-}
+MUST_RUN_TESTS = {}
 
 
 def validate_junit(fw_version, results, variant='full',

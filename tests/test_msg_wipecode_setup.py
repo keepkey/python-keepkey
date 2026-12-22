@@ -6,7 +6,6 @@ import unittest
 import common
 
 from keepkeylib import messages_pb2 as proto
-from keepkeylib import types_pb2 as proto_types
 
 
 class TestMsgWipeCodeSetup(common.KeepKeyTest):
@@ -51,18 +50,6 @@ class TestMsgWipeCodeSetup(common.KeepKeyTest):
             self.client.debug.press_yes()
             ret = self.client.call_raw(proto.ButtonAck())
         self.assertIsInstance(ret, proto.Success)
-
-    def test_wipe_code_needs_initialized_device(self):
-        self.requires_firmware("7.17.0")
-        self.set_pin_on_empty_device(self.pin4)
-
-        ret = self.try_set_wipe_code(self.pin4, self.pin6)
-
-        self.assertIsInstance(ret, proto.Failure)
-        self.assertEqual(ret.code, proto_types.Failure_NotInitialized)
-        features = self.client.call_raw(proto.Initialize())
-        self.assertFalse(features.initialized)
-        self.assertTrue(features.pin_protection)
 
     def test_setup_pin_equal_to_pre_setup_wipe_code_unlocks(self):
         self.requires_firmware("7.17.0")

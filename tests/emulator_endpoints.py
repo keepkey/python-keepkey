@@ -23,6 +23,20 @@ def owned_emulator_pair(port):
         _owned.difference_update(endpoints)
 
 
+@contextmanager
+def owned_endpoint(endpoint):
+    """Lease one exact loopback UDP endpoint, such as the client socket a
+    test-owned fake emulator answers."""
+    if endpoint[0] != "127.0.0.1":
+        raise ValueError("only loopback endpoints can be leased")
+    if endpoint in _owned:
+        raise RuntimeError("endpoint already leased")
+    _owned.add(endpoint)
+    try:
+        yield
+    finally:
+        _owned.discard(endpoint)
+
 def boot_owned_emulator(test):
     """Boot a kkemu `test` owns, over a flash image in a fresh temp dir, so it
     can power-cycle it (halt + boot keeps the image: a reboot, not a wipe).
