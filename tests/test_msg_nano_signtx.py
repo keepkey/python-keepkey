@@ -50,8 +50,11 @@ class TestMsgNanoSignTx(common.KeepKeyTest):
 
     # These tests were removed because they broke in the trezor crypto update and
     # the provenance of the tests are unavailable. Other nano tests continue to pass (emulator)
+    # Provenance: all six blocks below are confirmed on the Nano mainnet, signed by
+    # NANO_ACCOUNT_0_ADDRESS (m/44'/165'/0'). The node RPC block_info returns the same
+    # hash and signature as each expected value, so they can be used to restore the tests.
     # def test_block_1(self):
-    #     # https://www.nanode.co/block/f9a323153daefe041efb94d69b9669c882c935530ed953bbe8a665dfedda9696
+    #     # https://nanexplorer.com/nano/block/F9A323153DAEFE041EFB94D69B9669C882C935530ED953BBE8A665DFEDDA9696
     #     self.setup_mnemonic_nopin_nopassphrase()
     #     with self.client:
     #         self.client.set_expected_responses([
@@ -69,7 +72,7 @@ class TestMsgNanoSignTx(common.KeepKeyTest):
     #         self.assertEqual(hexlify(res.signature), 'd247f6b90383b24e612569c75a12f11242f6e03b4914eadc7d941577dcf54a3a7cb7f0a4aba4246a40d9ebb5ee1e00b4a0a834ad5a1e7bef24e11f62b95a9e09')
 
     # def test_block_2(self):
-    #     # https://www.nanode.co/block/2568bf76336f7a415ca236dab97c1df9de951ca057a2e79df1322e647a259e7b
+    #     # https://nanexplorer.com/nano/block/2568BF76336F7A415CA236DAB97C1DF9DE951CA057A2E79DF1322E647A259E7B
     #     self.setup_mnemonic_nopin_nopassphrase()
     #     with self.client:
     #         self.client.set_expected_responses([
@@ -89,7 +92,7 @@ class TestMsgNanoSignTx(common.KeepKeyTest):
     #         self.assertEqual(hexlify(res.signature), '3a0687542405163d5623808052042b3482360a82cc003d178a0c0d8bfbca86450975d0faec60ae5ac37feba9a8e2205c8540317b26f2c589c2a6578b03870403')
 
     # def test_block_3(self):
-    #     # https://www.nanode.co/block/1ca240212838d053ecaa9dceee598c52a6080067edecaeede3319eb0b7db6525
+    #     # https://nanexplorer.com/nano/block/1CA240212838D053ECAA9DCEEE598C52A6080067EDECAEEDE3319EB0B7DB6525
     #     self.setup_mnemonic_nopin_nopassphrase()
     #     with self.client:
     #         self.client.set_expected_responses([
@@ -111,7 +114,7 @@ class TestMsgNanoSignTx(common.KeepKeyTest):
     #         self.assertEqual(hexlify(res.signature), 'e980d45365ae2fb291950019f7c19a3d5fa5df2736ca7e7ca1984338b4686976cb7efdda2894ddcea480f82645b50f2340c9d0fc69a05621bdc355783a21820d')
 
     # def test_block_4(self):
-    #     # https://www.nanode.co/block/32ac7d8f5a16a498abf203b8dfee623c9e111ff25e7339f8cd69ec7492b23edd
+    #     # https://nanexplorer.com/nano/block/32AC7D8F5A16A498ABF203B8DFEE623C9E111FF25E7339F8CD69EC7492B23EDD
     #     self.setup_mnemonic_nopin_nopassphrase()
     #     with self.client:
     #         self.client.set_expected_responses([
@@ -133,7 +136,7 @@ class TestMsgNanoSignTx(common.KeepKeyTest):
     #         self.assertEqual(hexlify(res.signature), 'bcb806e140c9e2bc71c51ebbd941b4d99cee3d97fd50e3006eabc5e325c712662e2dc163ee32660875d67815ce4721e122389d2e64f1c9ad4555a9d3d8c33802')
 
     # def test_block_5(self):
-    #     # https://www.nanode.co/block/5d732d843c22f806011127655790484dbabd38dda20b24900c053c3dfc12523f
+    #     # https://nanexplorer.com/nano/block/5D732D843C22F806011127655790484DBABD38DDA20B24900C053C3DFC12523F
     #     self.setup_mnemonic_nopin_nopassphrase()
     #     with self.client:
     #         self.client.set_expected_responses([
@@ -155,7 +158,7 @@ class TestMsgNanoSignTx(common.KeepKeyTest):
     #         self.assertEqual(hexlify(res.signature), '3fb596c34db1241201983cbf613fe9b68a6eae2420c7f294c7e883574fda10d5cc19c9e516b57ed0cbc5e7d3438f70f2ddd7a45bf3e693ff800b97e187de5701')
 
     # def test_block_6(self):
-    #     # https://www.nanode.co/block/a7e59d38b001d9348dbe16fa866d0b435259d381af1db019f3ff83fd7590e226
+    #     # https://nanexplorer.com/nano/block/A7E59D38B001D9348DBE16FA866D0B435259D381AF1DB019F3FF83FD7590E226
     #     self.setup_mnemonic_nopin_nopassphrase()
     #     with self.client:
     #         self.client.set_expected_responses([
