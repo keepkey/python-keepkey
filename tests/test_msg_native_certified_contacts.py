@@ -41,11 +41,17 @@ class TestNativeCertifiedContacts(common.KeepKeyTest):
         self.setup_mnemonic_allallall()
 
     def capture(self, action, reject=False):
+        """The frames shown by `action`, and its result. With `reject`, every
+        page is approved up to the name page, which is refused; no page may
+        follow it."""
         frames = []
+        self.name_refused = False
         original = self.client.callback_ButtonRequest
         def button(req):
             frames.append(self.client._read_oled_after_settle())
-            if reject:
+            self.assertFalse(self.name_refused, 'a page followed the refusal')
+            if reject and oled_text.shows(frames[-1], 'Trusted recipient'):
+                self.name_refused = True
                 self.client.debug.press_button(False)
                 return proto.ButtonAck()
             return original(req)
@@ -96,8 +102,10 @@ class TestNativeCertifiedContacts(common.KeepKeyTest):
         # Cancelling the name page must not produce a signature or lend its proof
         # to the next request.
         self.load(proof)
-        with self.assertRaises(CallException):
+        with self.assertRaises(CallException) as refused:
             self.capture(sign, reject=True)
+        self.assertTrue(self.name_refused)
+        self.assertEqual(refused.exception.args[0], types.Failure_ActionCancelled)
         frames, result = self.capture(sign)
         self.assertEqual(signed, result)
         self.assertFalse(any(oled_text.shows(f, 'Trusted recipient') for f in frames))

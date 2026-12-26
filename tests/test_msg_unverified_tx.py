@@ -42,11 +42,19 @@ class TestMsgUnverifiedTx(common.KeepKeyTest):
             response = self.client.call_raw(proto.ButtonAck())
         return response, screens
 
+    def _assert_signed(self, response, signed, screens=None):
+        self.assertIsInstance(response, signed, screens)
+        if signed is eth.EthereumTxRequest:  # also the "send more data" reply
+            self.assertTrue(response.HasField("signature_r"))
+            self.assertTrue(response.HasField("signature_s"))
+        else:
+            self.assertTrue(response.signature)
+
     def _check(self, request, signed, wanted):
         """Sign, then decline each screen in turn, then compare with
         AdvancedMode on. Returns the AdvancedMode-off screen text."""
         response, screens = self._walk(request)
-        self.assertIsInstance(response, signed, screens)
+        self._assert_signed(response, signed, screens)
         titles = [title for title, _ in screens]
         self.assertTrue(any(t.startswith(TITLE) for t in titles), titles)
         text = "".join(body for _, body in screens).replace("\n", "")
@@ -60,12 +68,13 @@ class TestMsgUnverifiedTx(common.KeepKeyTest):
                 self.assertIsInstance(response, proto.Failure)
 
         # One-off: nothing was unlocked, so the warning comes again.
-        _, again = self._walk(request)
+        response, again = self._walk(request)
+        self._assert_signed(response, signed, again)
         self.assertEqual([t for t, _ in again], titles)
 
         self.client.apply_policy("AdvancedMode", 1)
         response, advanced = self._walk(request)
-        self.assertIsInstance(response, signed)
+        self._assert_signed(response, signed, advanced)
         self.assertFalse(any(t.startswith(TITLE) for t, _ in advanced))
         self.client.apply_policy("AdvancedMode", 0)
 
@@ -136,7 +145,7 @@ class TestMsgUnverifiedTx(common.KeepKeyTest):
     def test_a_safe_delegatecall_has_its_own_warning(self):
         for operation, expected in ((0, False), (1, True)):
             response, screens = self._walk(self._exec(operation))
-            self.assertIsInstance(response, eth.EthereumTxRequest)
+            self._assert_signed(response, eth.EthereumTxRequest, screens)
             self.assertEqual("DELEGATECALL" in [t for t, _ in screens],
                              expected)
         self._check(self._exec(1), eth.EthereumTxRequest, ["Runs other code"])
@@ -162,7 +171,7 @@ class TestMsgUnverifiedTx(common.KeepKeyTest):
         try:
             for operation, expected in ((0, False), (1, True)):
                 response, screens = self._walk(self._exec(operation))
-                self.assertIsInstance(response, eth.EthereumTxRequest)
+                self._assert_signed(response, eth.EthereumTxRequest, screens)
                 titles = [t for t, _ in screens]
                 self.assertFalse(any(t.startswith(TITLE) for t in titles))
                 self.assertEqual("DELEGATECALL" in titles, expected)

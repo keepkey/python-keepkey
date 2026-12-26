@@ -38,6 +38,7 @@ import struct
 import unittest
 
 import common
+import solana_schema_v4 as schema_v4
 from Crypto.Signature import eddsa
 from ecdsa import SECP256k1, SigningKey, VerifyingKey
 from ecdsa.util import sigdecode_string, sigencode_string
@@ -280,6 +281,22 @@ class SchemaReview(common.KeepKeyTest):
         self.assertIsNone(find_text(screens, body),
                           "unexpectedly shown: %r" % body)
 
+    def assertRefused(self, request, message):
+        """Refused with exactly `message`, before any screen, and no
+        signature returned."""
+        recorder = ScreenRecorder(self.client, answer=True)
+        with recorder:
+            try:
+                response = self.client.call(request)
+            except CallException as refused:
+                failure = tuple(refused.args)
+            else:
+                self.fail("signed after %d screens, signature %s" % (
+                    len(recorder.screens), bytes(response.signature).hex()))
+        self.assertEqual(failure, (proto_types.Failure_SyntaxError, message))
+        self.assertEqual(recorder.screens, [])
+
+
 
 class TestSolanaSchemaCertified(SchemaReview):
 
@@ -487,21 +504,6 @@ class TestSolanaSchemaCertified(SchemaReview):
     # scope binds it to Solana. The alpha root has publicly certified the
     # same delegate for scope 1 as well: CERT_SCOPE1.
 
-    def assertRefused(self, request, message):
-        """Refused with exactly `message`, before any screen, and no
-        signature returned."""
-        recorder = ScreenRecorder(self.client, answer=True)
-        with recorder:
-            try:
-                response = self.client.call(request)
-            except CallException as refused:
-                failure = tuple(refused.args)
-            else:
-                self.fail("signed after %d screens, signature %s" % (
-                    len(recorder.screens), bytes(response.signature).hex()))
-        self.assertEqual(failure, (proto_types.Failure_SyntaxError, message))
-        self.assertEqual(recorder.screens, [])
-
     def test_certified_schema_signature_one_byte_changed_refused(self):
         signature = bytearray(SOLTOSHI_SCHEMA_SIG)
         signature[0] ^= 0x01
@@ -636,6 +638,30 @@ class TestSolanaSchemaRuntime(SchemaReview):
         response, screens = self._review(request, "runtime_relay")
         self.assertEqual(len(response.signature), 64)
         self.assertShows(screens, "AMOUNT", "0.996374000 SOL")
+
+    def test_version4_schema_is_certified_only(self):
+        """Version 3 signs from a loaded signer; the same bytes marked
+        version 4 are refused before any screen."""
+        self.requires_firmware("7.16.0")
+        self._load_signers()
+        payload = bytearray(schema_v4.schema({
+            "programId": b58encode(RELAY_PROGRAM),
+            "discriminator": RELAY_DISC.hex(),
+            "programName": "Relay Bridge", "instructionName": "depositNative",
+            "args": [{"type": schema_v4.ARG_LAMPORTS, "label": "Amount",
+                      "role": schema_v4.ROLE_SPEND_EXACT},
+                     {"type": schema_v4.ARG_OPAQUE32, "label": "Order"}],
+            "accounts": [{"index": 3, "label": "Vault"}]}, version=3))
+        request = solana.SolanaSignTx(
+            address_n=PATH, raw_tx=relay_message(self.signer, [RELAY_IX]),
+            schema_payload=bytes(payload), schema_signature=sign(payload),
+            schema_signer_key_id=3)
+        response, _ = self._review(request, "runtime_version3")
+        self.assertEqual(len(response.signature), 64)
+        payload[8] = 4
+        request.schema_payload = bytes(payload)
+        request.schema_signature = sign(payload)
+        self.assertRefused(request, "Invalid Solana instruction schema")
 
     def test_runtime_schema_cannot_rescue_malformed_transaction(self):
         self._load_signers()

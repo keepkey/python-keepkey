@@ -83,6 +83,11 @@ def get_buttonrequest_value(code):
     # Converts integer code to its string representation of ButtonRequestType
     return [ k for k, v in types.ButtonRequestType.items() if v == code][0]
 
+# Replies whose body holds a key that must not reach a log: the private view
+# key, the payment-proof keys and the key that opens exported key images.
+SECRET_REPLIES = (monero_proto.MoneroWatchKey, monero_proto.MoneroTxFinalAck,
+                  monero_proto.MoneroKeyImageSyncFinalAck)
+
 def pprint(msg):
     msg_class = msg.__class__.__name__
     msg_size = msg.ByteSize()
@@ -93,6 +98,8 @@ def pprint(msg):
     """
     if isinstance(msg, proto.FirmwareUpload):
         return "<%s> (%d bytes):\n" % (msg_class, msg_size)
+    elif isinstance(msg, SECRET_REPLIES):
+        return "<%s> (%d bytes):\n<redacted>" % (msg_class, msg_size)
     else:
         return "<%s> (%d bytes):\n%s" % (msg_class, msg_size, msg)
 
@@ -1705,6 +1712,9 @@ class ProtocolMixin(object):
                     # Not prefetched: a SegWit or forced-BIP143 input. Firmware
                     # 7.17 streams these with two or more inputs to prove each
                     # amount; older firmware never asks.
+                    if tx_hash not in [bytes(i.prev_hash) for i in inputs]:
+                        raise Exception('Device requested a transaction that '
+                                        'is not the parent of any input')
                     if not self.tx_api:
                         raise Exception('TX_API not defined')
                     txes[tx_hash] = self.tx_api.get_tx(

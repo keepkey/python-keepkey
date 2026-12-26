@@ -7,11 +7,31 @@ from unittest.mock import Mock
 
 from Crypto.Cipher import ChaCha20_Poly1305
 import monero_fixtures as xmr
+from keepkeylib import client
 from keepkeylib import messages_monero_pb2 as proto
 from keepkeylib import monero_stream as stream
 
 
 class TestMoneroStreamUnit(unittest.TestCase):
+    def test_secret_replies_are_not_logged(self):
+        key = b'\xa7' * 32
+        for reply in (proto.MoneroWatchKey(watch_key=key, address=b'x'),
+                      proto.MoneroTxFinalAck(tx_key=key),
+                      proto.MoneroKeyImageSyncFinalAck(enc_key=key)):
+            with self.subTest(reply=type(reply).__name__):
+                self.assertIn('\\247', str(reply))  # control: str() shows it
+                self.assertNotIn('\\247', client.pprint(reply))
+                self.assertIn(type(reply).__name__, client.pprint(reply))
+        signed = stream.SignedTx(b'b', b'h', [], [], key, [key])
+        self.assertNotIn('xa7', repr(signed))
+        self.assertEqual(signed.tx_key, key)
+
+    def test_a_malformed_input_fails_before_any_prompt(self):
+        device = Mock()
+        with self.assertRaises((KeyError, TypeError, ValueError)):
+            stream.sign(device, [], {'outputs': [], 'inputs': [{}]})
+        self.assertEqual(device.mock_calls, [])
+
     def test_proof_hash_requires_both_vectors_in_full(self):
         vector = bytes([7]) + bytes(7 * 32)
         proof = bytes(192) + vector + vector

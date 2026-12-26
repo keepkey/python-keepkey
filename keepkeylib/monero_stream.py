@@ -49,7 +49,7 @@ HARD_FORK = 16
 BP_PLUS = 4
 RCT_TYPE_CLSAG_BP_PLUS = 6
 
-SignedTx = collections.namedtuple('SignedTx', [
+_SignedTx = collections.namedtuple('SignedTx', [
     'blob',        # the transaction, ready for a daemon's send_raw_transaction
     'tx_hash',     # its id
     'key_images',  # of the inputs, in transaction order
@@ -57,6 +57,14 @@ SignedTx = collections.namedtuple('SignedTx', [
     'tx_key',      # r, released at Final for standard payment proofs
     'additional_tx_keys',  # additional keys in output order, when used
 ])
+
+
+class SignedTx(_SignedTx):
+    __slots__ = ()
+
+    def __repr__(self):
+        # The payment-proof keys stay out of logs and tracebacks.
+        return '<SignedTx %r, proof keys redacted>' % (self.tx_hash,)
 
 
 class StreamError(Exception):
@@ -176,12 +184,13 @@ def sign(client, address_n, plan, network=None, rng=None):
     outputs = list(plan['outputs'])
     (rng or random.SystemRandom()).shuffle(outputs)
     unlock_time = plan.get('unlock_time', 0)
+    # Before the first prompt, so a malformed input asks nothing of the user.
+    sources = [source_entry(item) for item in plan['inputs']]
 
     # The device shows the recipient, the change, the fee and the total, and
     # replies only after the user approved.
     init = client.monero_tx_init(address_n, tx_data(plan, outputs), network)
 
-    sources = [source_entry(item) for item in plan['inputs']]
     ins = [client.monero_tx_set_input(src) for src in sources]
     # Consensus order: key images descending.
     order = sorted(range(len(ins)), key=lambda i: key_image(ins[i].vini),

@@ -26,8 +26,10 @@ import unittest
 import solana_schema_v4 as V
 import solana_v4_specs as S
 from keepkeylib import messages_solana_pb2 as solana
+from keepkeylib import types_pb2 as types
 from keepkeylib.client import CallException
 from oled_text import shows, shows_address
+from test_msg_display_disclosure import ScreenRecorder
 from test_msg_solana_schema_v2 import PATH, SchemaReview
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -150,9 +152,14 @@ for _name in CASES:
 class TestSolanaSchemaV4Refusals(_Base):
     """The same messages with something changed must fail before any screen."""
 
-    def _refused(self, request):
-        with self.assertRaises(CallException):
+    def _refused(self, request, message="Certified Solana schema does not "
+                 "match transaction"):
+        recorder = ScreenRecorder(self.client, answer=True)
+        with recorder, self.assertRaises(CallException) as refused:
             self.client.call(request)
+        self.assertEqual(tuple(refused.exception.args),
+                         (types.Failure_SyntaxError, message))
+        self.assertEqual(recorder.screens, [])
 
     def test_changed_payload_is_refused(self):
         name = "row87-dbc-swap2-buy-4ix"
@@ -182,11 +189,12 @@ class TestSolanaSchemaV4Refusals(_Base):
         # The same transaction under the current draft reviews (control).
         self._expect_screens(name)
 
-    def test_version4_schema_refused_on_runtime_tier(self):
-        # No certificate: the runtime tier must not accept a v4 schema.
+    def test_missing_certificate_is_refused(self):
+        # The runtime tier's own refusal of version 4 is in
+        # test_msg_solana_schema_v2.TestSolanaSchemaRuntime.
         req = self._request("row87-dbc-swap2-buy-4ix")
         req.ClearField("clearsign_certificate")
-        self._refused(req)
+        self._refused(req, "Incomplete certified Solana ClearSign proof")
 
 
 if __name__ == "__main__":
