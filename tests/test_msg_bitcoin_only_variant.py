@@ -694,11 +694,12 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
     def test_digidollar_has_no_capability_and_is_refused(self):
         """No DigiDollar address here, never a Bitcoin address in its place;
         the signer's DigiDollar refusals hold on this product too."""
-        self.requires_firmware("7.17.0")
         self.assertNotIn(proto.Features.CAPABILITY_DIGIDOLLAR_ADDRESS,
                          self.client.features.capabilities)
         self.assertNotIn(proto.Features.CAPABILITY_DIGIDOLLAR_TRANSFER,
                          self.client.features.capabilities)
+        if not self.firmware_at_least("7.17.0"):
+            return  # Older firmware has no DigiDollar field to refuse.
         self.setup_mnemonic_nopin_nopassphrase()
         taproot = [2147483734, 2147483648, 2147483648, 0, 0]
         resp = self._probe(proto.GetAddress(
