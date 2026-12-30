@@ -76,6 +76,9 @@ def _write_png(path, width, height, pixels):
 
 DEFAULT_CURVE = 'secp256k1'
 
+# Match hdwallet's ceiling for repeated definition lookups and calldata passes.
+ERC7730_MAX_ROUND_TRIPS = 1 << 20
+
 # monkeypatching: text formatting of protobuf messages
 tools.monkeypatch_google_protobuf_text_format()
 
@@ -941,7 +944,20 @@ class ProtocolMixin(object):
         if to:
             msg.to = to
 
-        if data:
+        clear_sign = erc7730_definition is not None
+        if clear_sign:
+            if not isinstance(erc7730_definition, erc7730.Definition):
+                raise TypeError("erc7730_definition must be a Definition")
+            if data is None or len(data) < 4:
+                raise ValueError("ERC-7730 calldata requires a four-byte selector")
+            # Snapshot the call before the first transport callback. Review and
+            # signing request the same arguments, sometimes in different chunks.
+            data = bytes(data)
+            msg.data_length = len(data)
+            msg.data_initial_chunk = data[:4]
+            arguments = data[4:]
+            cursor = 0
+        elif data:
             msg.data_length = len(data)
             data, chunk = data[1024:], data[:1024]
             msg.data_initial_chunk = chunk
@@ -953,9 +969,7 @@ class ProtocolMixin(object):
         if chain_id is not None:
             msg.chain_id = chain_id
 
-        if erc7730_definition is not None:
-            if not isinstance(erc7730_definition, erc7730.Definition):
-                raise TypeError("erc7730_definition must be a Definition")
+        if clear_sign:
             if erc7730_catalog is None:
                 erc7730_catalog = erc7730.Catalog((erc7730_definition,))
             else:
@@ -963,9 +977,19 @@ class ProtocolMixin(object):
             erc7730.preload(self, erc7730_definition)
 
         response = self.call(msg)
+        if clear_sign:
+            # A lost preload must never silently fall back to blind signing.
+            if not isinstance(response,
+                              eth_proto.EthereumClearSignDefinitionRequest):
+                raise RuntimeError("device did not use the ERC-7730 definition")
+            rounds_left = ERC7730_MAX_ROUND_TRIPS
 
         while not (isinstance(response, eth_proto.EthereumTxRequest) and
                    response.HasField('signature_v')):
+            if clear_sign:
+                if not rounds_left:
+                    raise RuntimeError("ERC-7730 signing did not terminate")
+                rounds_left -= 1
             if isinstance(response,
                           eth_proto.EthereumClearSignDefinitionRequest):
                 if erc7730_catalog is None:
@@ -973,11 +997,26 @@ class ProtocolMixin(object):
                 response = self.call(erc7730_catalog.chunk(response))
             elif isinstance(response, eth_proto.EthereumTxRequest) and response.HasField('data_length'):
                 data_length = response.data_length
-                data, chunk = data[data_length:], data[:data_length]
+                if clear_sign:
+                    if cursor == len(arguments):
+                        cursor = 0
+                    remaining = len(arguments) - cursor
+                    if not 0 < data_length <= min(erc7730.MAX_CHUNK, remaining):
+                        raise ValueError("invalid ERC-7730 calldata request length")
+                    chunk = arguments[cursor:cursor + data_length]
+                    cursor += data_length
+                else:
+                    data, chunk = data[data_length:], data[:data_length]
                 response = self.call(eth_proto.EthereumTxAck(data_chunk=chunk))
             else:
                 raise RuntimeError("unexpected Ethereum signing response: %s" %
                                    type(response).__name__)
+
+        if clear_sign:
+            if response.HasField('data_length'):
+                raise ValueError("unexpected calldata length with ERC-7730 signature")
+            if cursor != len(arguments):
+                raise RuntimeError("incomplete ERC-7730 calldata pass")
 
         if address_type:
             return response.signature_v, response.signature_r, response.signature_s, response.hash, response.signature_der
