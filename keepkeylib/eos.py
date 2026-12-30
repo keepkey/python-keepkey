@@ -44,6 +44,7 @@ def asset_to_number(asset):
             fract_part *= -1
     else:
         int_part = int(amount_str)
+        fract_part = 0
 
     amount = int_part
     amount *= symbol_precision(sym)
