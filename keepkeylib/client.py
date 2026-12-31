@@ -86,10 +86,13 @@ def get_buttonrequest_value(code):
     # Converts integer code to its string representation of ButtonRequestType
     return [ k for k, v in types.ButtonRequestType.items() if v == code][0]
 
-# Replies whose body holds a key that must not reach a log: the private view
-# key, the payment-proof keys and the key that opens exported key images.
+# Replies whose body holds a secret that must not reach a log: private view
+# keys, the payment-proof keys, the key that opens exported key images, a
+# decrypted value and the words firmware before 7.14.0 returned.
 SECRET_REPLIES = (monero_proto.MoneroWatchKey, monero_proto.MoneroTxFinalAck,
-                  monero_proto.MoneroKeyImageSyncFinalAck)
+                  monero_proto.MoneroKeyImageSyncFinalAck,
+                  zcash_proto.ZcashOrchardFVK, proto.CipheredKeyValue,
+                  proto.Bip85Mnemonic)
 
 def pprint(msg):
     msg_class = msg.__class__.__name__

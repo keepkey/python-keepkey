@@ -9,6 +9,8 @@ from Crypto.Cipher import ChaCha20_Poly1305
 import monero_fixtures as xmr
 from keepkeylib import client
 from keepkeylib import messages_monero_pb2 as proto
+from keepkeylib import messages_pb2 as main_proto
+from keepkeylib import messages_zcash_pb2 as zcash_proto
 from keepkeylib import monero_stream as stream
 
 
@@ -17,11 +19,16 @@ class TestMoneroStreamUnit(unittest.TestCase):
         key = b'\xa7' * 32
         for reply in (proto.MoneroWatchKey(watch_key=key, address=b'x'),
                       proto.MoneroTxFinalAck(tx_key=key),
-                      proto.MoneroKeyImageSyncFinalAck(enc_key=key)):
+                      proto.MoneroKeyImageSyncFinalAck(enc_key=key),
+                      zcash_proto.ZcashOrchardFVK(ak=key, nk=key, rivk=key),
+                      main_proto.CipheredKeyValue(value=key)):
             with self.subTest(reply=type(reply).__name__):
                 self.assertIn('\\247', str(reply))  # control: str() shows it
                 self.assertNotIn('\\247', client.pprint(reply))
                 self.assertIn(type(reply).__name__, client.pprint(reply))
+        words = main_proto.Bip85Mnemonic(mnemonic='abandon about')
+        self.assertIn('abandon', str(words))
+        self.assertNotIn('abandon', client.pprint(words))
         signed = stream.SignedTx(b'b', b'h', [], [], key, [key])
         self.assertNotIn('xa7', repr(signed))
         self.assertEqual(signed.tx_key, key)

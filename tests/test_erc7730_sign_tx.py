@@ -1,4 +1,4 @@
-"""Offline wire transcripts for ProtocolMixin.ethereum_sign_tx."""
+"""Offline wire transcripts for ethereum_sign_tx and sign_tx."""
 from unittest.mock import Mock
 
 import pytest
@@ -176,3 +176,25 @@ def test_catalog_alone_does_not_enable_clear_signing():
     start, = sent(device)
     assert isinstance(start, eth.EthereumSignTx)
     assert start.data_initial_chunk == b"x" and start.data_length == 1
+
+
+@pytest.mark.parametrize("asked", ["parent", "other"])
+def test_only_a_parent_of_an_input_is_fetched(asked):
+    parent, other = b"\x01" * 32, b"\x02" * 32
+    fetch = messages.TxRequest(request_type=types.TXMETA)
+    fetch.details.tx_hash = parent if asked == "parent" else other
+    finished = messages.TxRequest(request_type=types.TXFINISHED)
+    finished.serialized.signature_index = 0
+    finished.serialized.signature = b"s"
+    device = scripted_client(fetch, finished, preload=False)
+    device.tx_api = Mock()
+    device.tx_api.get_tx.return_value = types.TransactionType(version=1, lock_time=0)
+    source = types.TxInputType(address_n=[0], prev_hash=parent, prev_index=0,
+                               script_type=types.SPENDWITNESS)
+    if asked == "parent":
+        assert device.sign_tx("Bitcoin", [source], [])[0] == [b"s"]
+        device.tx_api.get_tx.assert_called_once_with("01" * 32)
+    else:
+        with pytest.raises(Exception, match="not the parent of any input"):
+            device.sign_tx("Bitcoin", [source], [])
+        device.tx_api.get_tx.assert_not_called()

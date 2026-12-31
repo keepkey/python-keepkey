@@ -358,6 +358,10 @@ class TestSafeBatch8OnTheRealBatch(Certified, Erc7730Harness, common.KeepKeyTest
         self.assertIn("unknown contract. its behavior is not verified.", joined)
         self.assertIn("0x2f55e8b20d0b9fefa187aa7d00b6cbe563605bf5", joined)
         self.assertIn("0x6cf1e9ca41f7611def408122793c358a3d11e5a5", joined)
+        # Said in the review, and by the device itself before the hash.
+        self.assertEqual([title for title, _ in pages[-3:]], [
+            "DELEGATECALL", "Ethereum Data Hash", "Transaction"])
+        self.assertEqual([title for title, _ in pages].count("DELEGATECALL"), 2)
 
 
 REPLAY_OUT = os.getenv("KK_SAFE_REPLAY_OUT")
