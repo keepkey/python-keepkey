@@ -39,7 +39,7 @@ def scripted_client(*responses, preload=True):
 
 
 def sent(device):
-    return [call.args[0] for call in device.transport.write.call_args_list]
+    return [call[0][0] for call in device.transport.write.call_args_list]
 
 
 def sign(device, data, **kwargs):
