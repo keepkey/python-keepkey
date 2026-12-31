@@ -660,20 +660,20 @@ class TestAnyAddressCertified(Erc7730Harness, common.KeepKeyTest):
         self.assertTrue(result.HasField("signature_r"), result)
         return list(self._first_pages())
 
-    def test_a_wildcard_requires_advanced_mode(self):
-        from keepkeylib.client import CallException
-        with self.assertRaisesRegex(CallException, "AdvancedMode required for ERC-7730"):
-            self._screens(True)
-
-    def test_a_wildcard_warns_about_the_unknown_contract(self):
-        self.client.apply_policy("AdvancedMode", 1)
-        try:
+    def test_a_wildcard_warns_and_keeps_the_raw_review(self):
+        """KeepKey signed the words, not the contract: with AdvancedMode off
+        the call is described under a warning and its raw data still shown."""
+        for advanced in (0, 1):
+            self.client.apply_policy("AdvancedMode", advanced)
             pages = self._screens(True)
             self.assertIn(("Unverified data",
                            "Unknown contract. Its behavior is NOT verified."), pages)
             self.assertFalse(any(t.startswith("Verified by KeepKey") for t, _ in pages))
-        finally:
-            self.client.apply_policy("AdvancedMode", 0)
+            exact = self._screens(False)
+            self.assertGreater(len(pages), len(exact), (advanced, pages))
+            if not advanced:
+                self.assertIn("Unverified Call", [t for t, _ in pages])
+        self.client.apply_policy("AdvancedMode", 0)
 
     def test_an_exact_definition_is_verified(self):
         pages = self._screens(False)

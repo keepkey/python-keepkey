@@ -307,13 +307,10 @@ class TestSafeBatch8OnTheRealBatch(Certified, Erc7730Harness, common.KeepKeyTest
         entries.append(self._signed(self.programs[bytes.fromhex("f08a0323")], CHAIN, SAFE))
         return entries
 
-    def test_wildcard_exec_requires_advanced_mode(self):
-        from keepkeylib.client import CallException
-        with self.assertRaisesRegex(CallException, "AdvancedMode required for ERC-7730"):
-            erc7730.preload(self.client, self._signed(self.programs[self.EXEC], CHAIN, SAFE))
+    def test_wildcard_exec_needs_no_advanced_mode(self):
+        erc7730.preload(self.client, self._signed(self.programs[self.EXEC], CHAIN, SAFE))
 
     def test_batch8_fallback_handler_inside_the_real_typed_batch(self):
-        self.client.apply_policy("AdvancedMode", 1)
         doc = twap_doc()
         outer = self._signed(erc7730_compiler.compile_eip712(
             safe_tests.SAFE_DESCRIPTOR, doc, capabilities=EXTENDED_CAPABILITIES), CHAIN)
@@ -338,7 +335,6 @@ class TestSafeBatch8OnTheRealBatch(Certified, Erc7730Harness, common.KeepKeyTest
                 + word(1) + bytes(32 * 5) + word(320 + len(body)) + body + signatures)
 
     def test_batch8_exec_transaction_calldata_of_the_real_batch(self):
-        self.client.apply_policy("AdvancedMode", 1)
         arguments = self._exec_arguments()
         outer = self._signed(self.programs[self.EXEC], CHAIN, SAFE)
         erc7730.preload(self.client, outer)
