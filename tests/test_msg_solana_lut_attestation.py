@@ -118,13 +118,16 @@ class TestSolanaLutAttestation(common.KeepKeyTest):
             key_id=SLOT, pubkey=test_signer_compressed_pubkey(),
             alias="CI Test")
 
-    def _screens(self, **kw):
+    def _screens(self, titles=None, **kw):
         """Sign, returning (button_request_codes, response)."""
         codes = []
         orig = self.client.callback_ButtonRequest
 
         def spy(msg):
             codes.append(msg.code)
+            if titles is not None:
+                self.client._read_oled_after_settle()
+                titles.append(self.client.debug.read_confirm_text()[0])
             return orig(msg)
 
         self.client.callback_ButtonRequest = spy
@@ -143,27 +146,33 @@ class TestSolanaLutAttestation(common.KeepKeyTest):
         This is the additive invariant restated for Solana. The attested
         accounts are added in front of the existing flow; nothing is removed.
         """
+        # 7.17 also shows the decoded instruction ahead of the LUT review.
+        prefix = ['Instr 1/1'] if self.firmware_at_least("7.17.0") else []
+        final = ['Blind Sign', 'Solana']
         self._load_signer()
         pk = self._raw_pubkey()
         raw = self._build_lut_tx(pk)
         # Exactly the one account the message's lookup table loads.
         accounts = [b'\x51' * 32]
 
-        base_codes, _ = self._screens(raw_tx=raw)
+        base_titles, att_titles = [], []
+        base_codes, _ = self._screens(raw_tx=raw, titles=base_titles)
+        self.assertEqual(base_titles, prefix + final)
         # Reload: identities are RAM-only and a completed signing tears the
         # session down, which is the behaviour section I asserts. Without this
         # the attested run would find no signer, verify nothing, and the test
         # would pass VACUOUSLY by comparing two identical baseline flows.
         self._load_signer()
         att_codes, resp = self._screens(
-            raw_tx=raw, lut_account=accounts,
+            raw_tx=raw, lut_account=accounts, titles=att_titles,
             lut_signature=self._attest(raw, accounts),
             lut_signer_key_id=SLOT)
 
         self.assertEqual(len(resp.signature), 64)
         # One identity screen + one per account, and the baseline flow intact.
-        self.assertEqual(len(att_codes), len(base_codes) + 1 + len(accounts))
-        self.assertEqual(att_codes[-len(base_codes):], base_codes)
+        self.assertEqual(att_titles, prefix + ['Lookup Accounts', 'Lookup Account'] + final)
+        added = [proto_types.ButtonRequest_ConfirmOutput] * (1 + len(accounts))
+        self.assertEqual(att_codes, base_codes[:len(prefix)] + added + base_codes[len(prefix):])
 
     def test_partial_or_padded_list_degrades_to_todays_flow(self):
         """A valid attestation is shown only when it lists every account the

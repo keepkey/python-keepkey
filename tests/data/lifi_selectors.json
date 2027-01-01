@@ -1,0 +1,996 @@
+[
+{
+"selector": "0x02631b09",
+"function": "swapAndStartBridgeTokensViaNEARIntents",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaNEARIntents((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes32 nonEVMReceiver,bytes32 destinationAsset,address depositAddress,bytes32 quoteId,uint256 deadline,uint256 minAmountOut,address refundRecipient,bytes signature) _nearData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:NEARIntentsFacet.sol"
+},
+{
+"selector": "0x0315138f",
+"function": "startBridgeTokensViaCentrifuge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaCentrifuge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(uint256 nativeFee,address refundRecipient) _centrifugeData)",
+"chains": [
+"1",
+"8453"
+],
+"source": "main-source:CentrifugeFacet.sol"
+},
+{
+"selector": "0x05c54990",
+"function": "startBridgeTokensViaEco",
+"kind": "bridge",
+"signature": "startBridgeTokensViaEco((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes nonEVMReceiver,address prover,uint64 rewardDeadline,uint64 intentDestination,bytes encodedRoute,bytes32 solanaATA,address refundRecipient,uint256 deadline,bytes signature) _ecoData)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161"
+],
+"source": "main-source:EcoFacet.sol"
+},
+{
+"selector": "0x0691ff78",
+"function": "startBridgeTokensViaSuperset",
+"kind": "bridge",
+"signature": "startBridgeTokensViaSuperset((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes path,uint256 amountOutMin,address refundAddress,address fallbackEoA,uint256 deadline,uint32 toEid,bytes options,uint256 lzFee) _supersetData)",
+"chains": [
+"8453",
+"42161"
+],
+"source": "main-source:SupersetFacet.sol"
+},
+{
+"selector": "0x07b8e4c7",
+"function": "swapAndStartBridgeTokensViaFrax",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaFrax((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(address oft,uint32 dstEid,uint256 nativeFee,address refundRecipient,bytes32 nonEVMReceiver) _fraxData)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:FraxFacet.sol"
+},
+{
+"selector": "0x092e8fa4",
+"function": "startBridgeTokensViaRelayDepository",
+"kind": "bridge",
+"signature": "startBridgeTokensViaRelayDepository((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes32 orderId,address depositorAddress) _relayDepositoryData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:RelayDepositoryFacet.sol"
+},
+{
+"selector": "0x0ad553b3",
+"function": "startBridgeTokensViaChainflip",
+"kind": "bridge",
+"signature": "startBridgeTokensViaChainflip((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes nonEVMReceiver,uint32 dstToken,address dstCallReceiver,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] dstCallSwapData,uint256 gasAmount,bytes cfParameters) _chainflipData)",
+"chains": [
+"1",
+"42161"
+],
+"source": "main-source:ChainflipFacet.sol"
+},
+{
+"selector": "0x14d53077",
+"function": "startBridgeTokensViaStargate",
+"kind": "bridge",
+"signature": "startBridgeTokensViaStargate((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(uint16 assetId,(uint32 dstEid,bytes32 to,uint256 amountLD,uint256 minAmountLD,bytes extraOptions,bytes composeMsg,bytes oftCmd) sendParams,(uint256 nativeFee,uint256 lzTokenFee) fee,address refundAddress) _a1)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x17917a4e",
+"function": "swapAndStartBridgeTokensViaPolymerCCTP",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaPolymerCCTP((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _a1,(uint256 m0,uint256 m1,bytes32 m2,bytes32 m3,uint32 m4,address m5,bytes m6) _a2)",
+"chains": [
+"1",
+"10",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x1794958f",
+"function": "swapAndStartBridgeTokensViaAcrossV4",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaAcrossV4((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes32 receiverAddress,bytes32 refundAddress,bytes32 sendingAssetId,bytes32 receivingAssetId,uint256 outputAmount,uint128 outputAmountMultiplier,bytes32 exclusiveRelayer,uint32 quoteTimestamp,uint32 fillDeadline,uint32 exclusivityParameter,bytes message) _acrossData)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161"
+],
+"source": "main-source:AcrossFacetV4.sol"
+},
+{
+"selector": "0x21a3af52",
+"function": "swapAndStartBridgeTokensViaUnit",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaUnit((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(address depositAddress,bytes signature,uint256 deadline) _unitData)",
+"chains": [
+"1"
+],
+"source": "main-source:UnitFacet.sol"
+},
+{
+"selector": "0x22256e89",
+"function": "swapAndStartBridgeTokensViaMegaETHBridge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaMegaETHBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(address assetIdOnL2,uint32 l2Gas,bool requiresDepositTo) _megaETHData)",
+"chains": [
+"1"
+],
+"source": "main-source:MegaETHBridgeFacet.sol"
+},
+{
+"selector": "0x2541ec57",
+"function": "startBridgeTokensViaThorSwap",
+"kind": "bridge",
+"signature": "startBridgeTokensViaThorSwap((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address vault,string memo,uint256 expiration) _thorSwapData)",
+"chains": [
+"1",
+"56",
+"8453",
+"43114"
+],
+"source": "main-source:ThorSwapFacet.sol"
+},
+{
+"selector": "0x2c57e884",
+"function": "swapTokensMultipleV3ERC20ToNative",
+"kind": "swap",
+"signature": "swapTokensMultipleV3ERC20ToNative(bytes32 _transactionId,string _integrator,string _referrer,address _receiver,uint256 _minAmountOut,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:GenericSwapFacetV3.sol"
+},
+{
+"selector": "0x2c7d2db0",
+"function": "swapAndStartBridgeTokensViaDeBridgeDln",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaDeBridgeDln((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes receivingAssetId,bytes receiver,bytes orderAuthorityDst,uint256 minAmountOut) _deBridgeData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:DeBridgeDlnFacet.sol"
+},
+{
+"selector": "0x3cc9517b",
+"function": "swapAndStartBridgeTokensViaArbitrumBridge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaArbitrumBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(uint256 maxSubmissionCost,uint256 maxGas,uint256 maxGasPrice) _arbitrumData)",
+"chains": [
+"1"
+],
+"source": "main-source:ArbitrumBridgeFacet.sol"
+},
+{
+"selector": "0x3f313808",
+"function": "startBridgeTokensViaSquid",
+"kind": "bridge",
+"signature": "startBridgeTokensViaSquid((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(uint8 m0,string m1,string m2,string m3,address m4,(uint8 m0,address m1,uint256 m2,bytes m3,bytes m4)[] m5,bytes m6,uint256 m7,bool m8) _a1)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x4004633e",
+"function": "startBridgeTokensViaDeBridgeDln",
+"kind": "bridge",
+"signature": "startBridgeTokensViaDeBridgeDln((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes receivingAssetId,bytes receiver,bytes orderAuthorityDst,uint256 minAmountOut) _deBridgeData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:DeBridgeDlnFacet.sol"
+},
+{
+"selector": "0x4213dfff",
+"function": "startBridgeTokensViaMegaETHBridge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaMegaETHBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address assetIdOnL2,uint32 l2Gas,bool requiresDepositTo) _megaETHData)",
+"chains": [
+"1"
+],
+"source": "main-source:MegaETHBridgeFacet.sol"
+},
+{
+"selector": "0x4666fc80",
+"function": "swapTokensSingleV3ERC20ToERC20",
+"kind": "swap",
+"signature": "swapTokensSingleV3ERC20ToERC20(bytes32 _transactionId,string _integrator,string _referrer,address _receiver,uint256 _minAmountOut,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit) _swapData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:GenericSwapFacetV3.sol"
+},
+{
+"selector": "0x4698f032",
+"function": "startBridgeTokensViaNEARIntents",
+"kind": "bridge",
+"signature": "startBridgeTokensViaNEARIntents((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes32 nonEVMReceiver,bytes32 destinationAsset,address depositAddress,bytes32 quoteId,uint256 deadline,uint256 minAmountOut,address refundRecipient,bytes signature) _nearData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:NEARIntentsFacet.sol"
+},
+{
+"selector": "0x4c279d6b",
+"function": "swapAndStartBridgeTokensViaLayerSwap",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaLayerSwap((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes32 requestId,address depositoryReceiver,address refundRecipient,bytes32 nonEVMReceiver,bytes signature,uint256 deadline) _layerSwapData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:LayerSwapFacet.sol"
+},
+{
+"selector": "0x4f3b0759",
+"function": "swapAndStartBridgeTokensViaCelerCircleBridge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaCelerCircleBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(uint256 maxFee,uint32 minFinalityThreshold) _celerCircleData)",
+"chains": [
+"1",
+"10",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:CelerCircleBridgeFacet.sol"
+},
+{
+"selector": "0x5080ffe2",
+"function": "startBridgeTokensViaPaxosTransit",
+"kind": "bridge",
+"signature": "startBridgeTokensViaPaxosTransit((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(((uint32 m0,address m1,address m2) m0,uint256 m1,address m2,uint256 m3,uint256 m4,address m5,bytes32 m6,uint256 m7,bytes32 m8) m0,bytes m1,uint256 m2,address m3) _a1)",
+"chains": [
+"1",
+"42161"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x5bb5d448",
+"function": "swapAndStartBridgeTokensViaOptimismBridge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaOptimismBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(address assetIdOnL2,uint32 l2Gas,bool isSynthetix) _optimismData)",
+"chains": [
+"1"
+],
+"source": "main-source:OptimismBridgeFacet.sol"
+},
+{
+"selector": "0x5f9af35d",
+"function": "startBridgeTokensViaGarden",
+"kind": "bridge",
+"signature": "startBridgeTokensViaGarden((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address redeemer,address refundAddress,uint256 timelock,bytes32 secretHash,bytes32 nonEvmReceiver) _gardenData)",
+"chains": [
+"1",
+"56",
+"8453",
+"42161"
+],
+"source": "main-source:GardenFacet.sol"
+},
+{
+"selector": "0x5fd9ae2e",
+"function": "swapTokensMultipleV3ERC20ToERC20",
+"kind": "swap",
+"signature": "swapTokensMultipleV3ERC20ToERC20(bytes32 _transactionId,string _integrator,string _referrer,address _receiver,uint256 _minAmountOut,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:GenericSwapFacetV3.sol"
+},
+{
+"selector": "0x606326ff",
+"function": "swapAndStartBridgeTokensViaGasZip",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaGasZip((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _a1,(bytes32 m0,uint256 m1) _a2)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x63267469",
+"function": "swapAndStartBridgeTokensViaAllBridge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaAllBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _a1,(bytes32 m0,uint256 m1,bytes32 m2,uint256 m3,uint8 m4,bool m5) _a2)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x637f1d04",
+"function": "swapAndStartBridgeTokensViaPaxosTransit",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaPaxosTransit((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _a1,(((uint32 m0,address m1,address m2) m0,uint256 m1,address m2,uint256 m3,uint256 m4,address m5,bytes32 m6,uint256 m7,bytes32 m8) m0,bytes m1,uint256 m2,address m3) _a2)",
+"chains": [
+"1",
+"42161"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x64261d58",
+"function": "startBridgeTokensViaUnit",
+"kind": "bridge",
+"signature": "startBridgeTokensViaUnit((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address depositAddress,bytes signature,uint256 deadline) _unitData)",
+"chains": [
+"1"
+],
+"source": "main-source:UnitFacet.sol"
+},
+{
+"selector": "0x65782c4b",
+"function": "startBridgeTokensViaM0",
+"kind": "bridge",
+"signature": "startBridgeTokensViaM0((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes32 receiverAddress,address refundRecipient,address orderOwner,bytes32 tokenOut,bytes32 solver,uint128 amountOut,uint32 fillDeadline) _m0Data)",
+"chains": [
+"1",
+"8453",
+"42161"
+],
+"source": "main-source:M0Facet.sol"
+},
+{
+"selector": "0x678786ea",
+"function": "startBridgeTokensViaFrax",
+"kind": "bridge",
+"signature": "startBridgeTokensViaFrax((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address oft,uint32 dstEid,uint256 nativeFee,address refundRecipient,bytes32 nonEVMReceiver) _fraxData)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:FraxFacet.sol"
+},
+{
+"selector": "0x6a51e9a9",
+"function": "startBridgeTokensViaAllBridge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaAllBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(bytes32 m0,uint256 m1,bytes32 m2,uint256 m3,uint8 m4,bool m5) _a1)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x6a90d66e",
+"function": "startBridgeTokensViaAcrossV4Swap",
+"kind": "bridge",
+"signature": "startBridgeTokensViaAcrossV4Swap((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(uint8 m0,bytes m1,bytes m2) _a1)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x6d21c5df",
+"function": "swapAndStartBridgeTokensViaLiFiIntentEscrowV2",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaLiFiIntentEscrowV2((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes32 dstCallReceiver,bytes32 recipient,address depositAndRefundAddress,uint256 nonce,uint32 expires,uint32 fillDeadline,address inputOracle,bytes32 outputOracle,bytes32 outputSettler,bytes32 outputToken,uint128 outputAmountMultiplier,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] dstCallSwapData,bytes outputContext) _lifiIntentData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:LiFiIntentEscrowFacetV2.sol"
+},
+{
+"selector": "0x6f9206ba",
+"function": "startBridgeTokensViaGlacis",
+"kind": "bridge",
+"signature": "startBridgeTokensViaGlacis((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes32 receiverAddress,address refundAddress,uint256 nativeFee,bytes32 outputToken) _glacisData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:GlacisFacet.sol"
+},
+{
+"selector": "0x733214a3",
+"function": "swapTokensSingleV3ERC20ToNative",
+"kind": "swap",
+"signature": "swapTokensSingleV3ERC20ToNative(bytes32 _transactionId,string _integrator,string _referrer,address _receiver,uint256 _minAmountOut,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit) _swapData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:GenericSwapFacetV3.sol"
+},
+{
+"selector": "0x736eac0b",
+"function": "swapTokensMultipleV3NativeToERC20",
+"kind": "swap",
+"signature": "swapTokensMultipleV3NativeToERC20(bytes32 _transactionId,string _integrator,string _referrer,address _receiver,uint256 _minAmountOut,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:GenericSwapFacetV3.sol"
+},
+{
+"selector": "0x76ad76fe",
+"function": "swapAndStartBridgeTokensViaGarden",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaGarden((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(address redeemer,address refundAddress,uint256 timelock,bytes32 secretHash,bytes32 nonEvmReceiver) _gardenData)",
+"chains": [
+"1",
+"56",
+"8453",
+"42161"
+],
+"source": "main-source:GardenFacet.sol"
+},
+{
+"selector": "0x782621d8",
+"function": "startBridgeTokensViaOmniBridge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaOmniBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData)",
+"chains": [
+"1",
+"56",
+"100"
+],
+"source": "main-source:OmniBridgeFacet.sol"
+},
+{
+"selector": "0x7bf96e0a",
+"function": "swapAndStartBridgeTokensViaGnosisBridge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaGnosisBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData)",
+"chains": [
+"1"
+],
+"source": "main-source:GnosisBridgeFacet.sol"
+},
+{
+"selector": "0x7dbcf1d9",
+"function": "startBridgeTokensViaLiFiIntentEscrowV2",
+"kind": "bridge",
+"signature": "startBridgeTokensViaLiFiIntentEscrowV2((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes32 dstCallReceiver,bytes32 recipient,address depositAndRefundAddress,uint256 nonce,uint32 expires,uint32 fillDeadline,address inputOracle,bytes32 outputOracle,bytes32 outputSettler,bytes32 outputToken,uint128 outputAmountMultiplier,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] dstCallSwapData,bytes outputContext) _lifiIntentData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:LiFiIntentEscrowFacetV2.sol"
+},
+{
+"selector": "0x80c65808",
+"function": "swapAndStartBridgeTokensViaMayan",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaMayan((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes32 nonEVMReceiver,address mayanProtocol,bytes protocolData,address swapProtocol,bytes swapData,address middleToken,uint256 minMiddleAmount,address refundRecipient,uint256 mayanAmountIn) _mayanData)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:MayanFacet.sol"
+},
+{
+"selector": "0x8352664c",
+"function": "swapAndStartBridgeTokensViaEco",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaEco((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes nonEVMReceiver,address prover,uint64 rewardDeadline,uint64 intentDestination,bytes encodedRoute,bytes32 solanaATA,address refundRecipient,uint256 deadline,bytes signature) _ecoData)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161"
+],
+"source": "main-source:EcoFacet.sol"
+},
+{
+"selector": "0x8fd4d4dd",
+"function": "swapAndStartBridgeTokensViaCentrifuge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaCentrifuge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(uint256 nativeFee,address refundRecipient) _centrifugeData)",
+"chains": [
+"1",
+"8453"
+],
+"source": "main-source:CentrifugeFacet.sol"
+},
+{
+"selector": "0x95726782",
+"function": "swapAndStartBridgeTokensViaOmniBridge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaOmniBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData)",
+"chains": [
+"1",
+"56",
+"100"
+],
+"source": "main-source:OmniBridgeFacet.sol"
+},
+{
+"selector": "0x9b054bc4",
+"function": "swapAndStartBridgeTokensViaAcrossV4Swap",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaAcrossV4Swap((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _a1,(uint8 m0,bytes m1,bytes m2) _a2)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0x9c4b6dd9",
+"function": "swapAndStartBridgeTokensViaGlacis",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaGlacis((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes32 receiverAddress,address refundAddress,uint256 nativeFee,bytes32 outputToken) _glacisData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:GlacisFacet.sol"
+},
+{
+"selector": "0xa1f1ce43",
+"function": "startBridgeTokensViaAcrossV4",
+"kind": "bridge",
+"signature": "startBridgeTokensViaAcrossV4((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes32 receiverAddress,bytes32 refundAddress,bytes32 sendingAssetId,bytes32 receivingAssetId,uint256 outputAmount,uint128 outputAmountMultiplier,bytes32 exclusiveRelayer,uint32 quoteTimestamp,uint32 fillDeadline,uint32 exclusivityParameter,bytes message) _acrossData)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161"
+],
+"source": "main-source:AcrossFacetV4.sol"
+},
+{
+"selector": "0xa3443faa",
+"function": "swapAndStartBridgeTokensViaRelayDepository",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaRelayDepository((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes32 orderId,address depositorAddress) _relayDepositoryData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:RelayDepositoryFacet.sol"
+},
+{
+"selector": "0xa6010a66",
+"function": "swapAndStartBridgeTokensViaStargate",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaStargate((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _a1,(uint16 assetId,(uint32 dstEid,bytes32 to,uint256 amountLD,uint256 minAmountLD,bytes extraOptions,bytes composeMsg,bytes oftCmd) sendParams,(uint256 nativeFee,uint256 lzTokenFee) fee,address refundAddress) _a2)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0xa8f66666",
+"function": "swapAndStartBridgeTokensViaSquid",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaSquid((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _a1,(uint8 m0,string m1,string m2,string m3,address m4,(uint8 m0,address m1,uint256 m2,bytes m3,bytes m4)[] m5,bytes m6,uint256 m7,bool m8) _a2)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0xad673d88",
+"function": "swapAndStartBridgeTokensViaThorSwap",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaThorSwap((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(address vault,string memo,uint256 expiration) _thorSwapData)",
+"chains": [
+"1",
+"56",
+"8453",
+"43114"
+],
+"source": "main-source:ThorSwapFacet.sol"
+},
+{
+"selector": "0xaf62c7d6",
+"function": "startBridgeTokensViaPolygonBridge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaPolygonBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData)",
+"chains": [
+"1"
+],
+"source": "main-source:PolygonBridgeFacet.sol"
+},
+{
+"selector": "0xaf7060fd",
+"function": "swapTokensSingleV3NativeToERC20",
+"kind": "swap",
+"signature": "swapTokensSingleV3NativeToERC20(bytes32 _transactionId,string _integrator,string _referrer,address _receiver,uint256 _minAmountOut,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit) _swapData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:GenericSwapFacetV3.sol"
+},
+{
+"selector": "0xb4875292",
+"function": "startBridgeTokensViaMayan",
+"kind": "bridge",
+"signature": "startBridgeTokensViaMayan((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes32 nonEVMReceiver,address mayanProtocol,bytes protocolData,address swapProtocol,bytes swapData,address middleToken,uint256 minMiddleAmount,address refundRecipient,uint256 mayanAmountIn) _mayanData)",
+"chains": [
+"1",
+"10",
+"56",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:MayanFacet.sol"
+},
+{
+"selector": "0xb4f37581",
+"function": "swapAndStartBridgeTokensViaPolygonBridge",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaPolygonBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData)",
+"chains": [
+"1"
+],
+"source": "main-source:PolygonBridgeFacet.sol"
+},
+{
+"selector": "0xb9eaf86d",
+"function": "swapAndStartBridgeTokensViaM0",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaM0((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes32 receiverAddress,address refundRecipient,address orderOwner,bytes32 tokenOut,bytes32 solver,uint128 amountOut,uint32 fillDeadline) _m0Data)",
+"chains": [
+"1",
+"8453",
+"42161"
+],
+"source": "main-source:M0Facet.sol"
+},
+{
+"selector": "0xc46059b2",
+"function": "swapAndStartBridgeTokensViaSymbiosis",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaSymbiosis((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(address refundRecipient,bytes32 nonEvmReceiver,bytes firstSwapCalldata,bytes secondSwapCalldata,address firstDexRouter,address secondDexRouter,address[] approvedTokens,address callTo,bytes callData,bool viaOnchainSwapV3,address dex,address dexgateway,bytes onchainSwapData,uint256 fee,uint256 deadline,bytes signature) _symbiosisData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:SymbiosisFacet.sol"
+},
+{
+"selector": "0xc9851d0b",
+"function": "startBridgeTokensViaArbitrumBridge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaArbitrumBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(uint256 maxSubmissionCost,uint256 maxGas,uint256 maxGasPrice) _arbitrumData)",
+"chains": [
+"1"
+],
+"source": "main-source:ArbitrumBridgeFacet.sol"
+},
+{
+"selector": "0xce8a97a5",
+"function": "startBridgeTokensViaOptimismBridge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaOptimismBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address assetIdOnL2,uint32 l2Gas,bool isSynthetix) _optimismData)",
+"chains": [
+"1"
+],
+"source": "main-source:OptimismBridgeFacet.sol"
+},
+{
+"selector": "0xe0a4201c",
+"function": "startBridgeTokensViaCelerCircleBridge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaCelerCircleBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(uint256 maxFee,uint32 minFinalityThreshold) _celerCircleData)",
+"chains": [
+"1",
+"10",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:CelerCircleBridgeFacet.sol"
+},
+{
+"selector": "0xe23b7a08",
+"function": "startBridgeTokensViaSymbiosis",
+"kind": "bridge",
+"signature": "startBridgeTokensViaSymbiosis((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address refundRecipient,bytes32 nonEvmReceiver,bytes firstSwapCalldata,bytes secondSwapCalldata,address firstDexRouter,address secondDexRouter,address[] approvedTokens,address callTo,bytes callData,bool viaOnchainSwapV3,address dex,address dexgateway,bytes onchainSwapData,uint256 fee,uint256 deadline,bytes signature) _symbiosisData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:SymbiosisFacet.sol"
+},
+{
+"selector": "0xee3314a1",
+"function": "swapAndStartBridgeTokensViaChainflip",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaChainflip((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes nonEVMReceiver,uint32 dstToken,address dstCallReceiver,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] dstCallSwapData,uint256 gasAmount,bytes cfParameters) _chainflipData)",
+"chains": [
+"1",
+"42161"
+],
+"source": "main-source:ChainflipFacet.sol"
+},
+{
+"selector": "0xee9e98e0",
+"function": "startBridgeTokensViaLayerSwap",
+"kind": "bridge",
+"signature": "startBridgeTokensViaLayerSwap((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(bytes32 requestId,address depositoryReceiver,address refundRecipient,bytes32 nonEVMReceiver,bytes signature,uint256 deadline) _layerSwapData)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "main-source:LayerSwapFacet.sol"
+},
+{
+"selector": "0xf26e657f",
+"function": "swapAndStartBridgeTokensViaSuperset",
+"kind": "bridge",
+"signature": "swapAndStartBridgeTokensViaSuperset((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData,(address callTo,address approveTo,address sendingAssetId,address receivingAssetId,uint256 fromAmount,bytes callData,bool requiresDeposit)[] _swapData,(bytes path,uint256 amountOutMin,address refundAddress,address fallbackEoA,uint256 deadline,uint32 toEid,bytes options,uint256 lzFee) _supersetData)",
+"chains": [
+"8453",
+"42161"
+],
+"source": "main-source:SupersetFacet.sol"
+},
+{
+"selector": "0xf434d6ca",
+"function": "startBridgeTokensViaPolymerCCTP",
+"kind": "bridge",
+"signature": "startBridgeTokensViaPolymerCCTP((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(uint256 m0,uint256 m1,bytes32 m2,bytes32 m3,uint32 m4,address m5,bytes m6) _a1)",
+"chains": [
+"1",
+"10",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+},
+{
+"selector": "0xf66fe519",
+"function": "startBridgeTokensViaGnosisBridge",
+"kind": "bridge",
+"signature": "startBridgeTokensViaGnosisBridge((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _bridgeData)",
+"chains": [
+"1"
+],
+"source": "main-source:GnosisBridgeFacet.sol"
+},
+{
+"selector": "0xfc5f1003",
+"function": "startBridgeTokensViaGasZip",
+"kind": "bridge",
+"signature": "startBridgeTokensViaGasZip((bytes32 transactionId,string bridge,string integrator,address referrer,address sendingAssetId,address receiver,uint256 minAmount,uint256 destinationChainId,bool hasSourceSwaps,bool hasDestinationCall) _a0,(bytes32 m0,uint256 m1) _a1)",
+"chains": [
+"1",
+"10",
+"56",
+"100",
+"137",
+"8453",
+"42161",
+"43114"
+],
+"source": "openchain-4byte"
+}
+]

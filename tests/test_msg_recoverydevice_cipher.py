@@ -18,6 +18,8 @@
 #
 # The script has been modified for KeepKey Device.
 
+import hashlib
+import string
 import unittest
 import time
 import common
@@ -25,8 +27,19 @@ import common
 from keepkeylib import messages_pb2 as proto
 from keepkeylib import types_pb2 as proto_types
 from keepkeylib.tools import parse_path
+from mnemonic import Mnemonic
+
 
 class TestDeviceRecovery(common.KeepKeyTest):
+    def _cipher_at(self, request, word_pos, character_pos):
+        self.assertIsInstance(request, proto.CharacterRequest)
+        self.assertEqual((request.word_pos, request.character_pos),
+                         (word_pos, character_pos))
+        # Any permutation is valid. Every letter must be usable exactly once.
+        cipher = self.client.debug.read_recovery_cipher()
+        self.assertCountEqual(cipher, string.ascii_lowercase)
+        return cipher
+
     def test_pin_passphrase(self):
         mnemonic = self.mnemonic12
         ret = self.client.call_raw(proto.RecoveryDevice(word_count=12,
@@ -51,7 +64,7 @@ class TestDeviceRecovery(common.KeepKeyTest):
         ret = self.client.call_raw(proto.PinMatrixAck(pin=pin_encoded))
 
         # Reminder UI
-        assert isinstance(ret, proto.ButtonRequest)
+        self.assertIsInstance(ret, proto.ButtonRequest)
         self.client._capture_oled_after_animation(0.35, (76, 256, 0, 64))
         self.client.debug.press_yes()
         ret = self.client.call_raw(proto.ButtonAck())
@@ -59,11 +72,11 @@ class TestDeviceRecovery(common.KeepKeyTest):
         mnemonic_words = mnemonic.split(' ')
 
         for index, word in enumerate(mnemonic_words):
-            for character in word:
+            for position, character in enumerate(word):
                 self.assertIsInstance(ret, proto.CharacterRequest)
                 self.client._capture_oled_after_animation(
                     0.35, (76, 256, 0, 64))
-                cipher = self.client.debug.read_recovery_cipher()
+                cipher = self._cipher_at(ret, index, position)
 
                 encoded_character = cipher[ord(character) - 97]
                 ret = self.client.call_raw(proto.CharacterAck(character=encoded_character))
@@ -79,8 +92,8 @@ class TestDeviceRecovery(common.KeepKeyTest):
         self.assertIsInstance(ret, proto.CharacterRequest)
         ret = self.client.call_raw(proto.CharacterAck(done=True))
 
-        # Workflow succesfully ended
         self.assertIsInstance(ret, proto.Success)
+        self.assertEndsWith(ret.message, "Device recovered")
 
         # Mnemonic is the same
         self.client.init_device()
@@ -112,7 +125,7 @@ class TestDeviceRecovery(common.KeepKeyTest):
                                    use_character_cipher=True))
 
         # Reminder UI
-        assert isinstance(ret, proto.ButtonRequest)
+        self.assertIsInstance(ret, proto.ButtonRequest)
         self.client._capture_oled_after_animation(0.35, (76, 256, 0, 64))
         self.client.debug.press_yes()
         ret = self.client.call_raw(proto.ButtonAck())
@@ -121,11 +134,11 @@ class TestDeviceRecovery(common.KeepKeyTest):
         captured_cipher = False
 
         for index, word in enumerate(mnemonic_words):
-            for character in word:
+            for position, character in enumerate(word):
                 self.assertIsInstance(ret, proto.CharacterRequest)
                 self.client._capture_oled_after_animation(
                     0.35, (76, 256, 0, 64))
-                cipher = self.client.debug.read_recovery_cipher()
+                cipher = self._cipher_at(ret, index, position)
                 if not captured_cipher:
                     # CharacterRequest is driven manually and never reaches
                     # callback_ButtonRequest(); capture only after DebugLink
@@ -147,8 +160,8 @@ class TestDeviceRecovery(common.KeepKeyTest):
         self.assertIsInstance(ret, proto.CharacterRequest)
         ret = self.client.call_raw(proto.CharacterAck(done=True))
 
-        # Workflow succesfully ended
         self.assertIsInstance(ret, proto.Success)
+        self.assertEndsWith(ret.message, "Device recovered")
 
         # Mnemonic is the same
         self.client.init_device()
@@ -175,13 +188,15 @@ class TestDeviceRecovery(common.KeepKeyTest):
                                    use_character_cipher=True))
 
         # Reminder UI
-        assert isinstance(ret, proto.ButtonRequest)
+        self.assertIsInstance(ret, proto.ButtonRequest)
         self.client.debug.press_yes()
         ret = self.client.call_raw(proto.ButtonAck())
 
         self.assertIsInstance(ret, proto.CharacterRequest)
         ret = self.client.call_raw(proto.CharacterAck(character='1'))
         self.assertIsInstance(ret, proto.Failure)
+        self.assertEqual(ret.code, proto_types.Failure_SyntaxError)
+        self.assertEndsWith(ret.message, "Character must be from a to z")
 
     def test_invalid_bip39_word_rejected(self):
         """Enter a non-BIP-39 word during cipher recovery and verify rejection.
@@ -200,14 +215,13 @@ class TestDeviceRecovery(common.KeepKeyTest):
                                    use_character_cipher=True))
 
         # Reminder UI
-        assert isinstance(ret, proto.ButtonRequest)
+        self.assertIsInstance(ret, proto.ButtonRequest)
         self.client.debug.press_yes()
         ret = self.client.call_raw(proto.ButtonAck())
 
         # Enter two 'z' characters via cipher — "zz" is not a BIP-39 word
-        for _ in range(2):
-            self.assertIsInstance(ret, proto.CharacterRequest)
-            cipher = self.client.debug.read_recovery_cipher()
+        for position in range(2):
+            cipher = self._cipher_at(ret, 0, position)
             encoded_z = cipher[ord('z') - 97]
             ret = self.client.call_raw(proto.CharacterAck(character=encoded_z))
 
@@ -217,6 +231,7 @@ class TestDeviceRecovery(common.KeepKeyTest):
 
         # Firmware rejects immediately with Failure -- word not in BIP-39 wordlist
         self.assertIsInstance(ret, proto.Failure)
+        self.assertEqual(ret.code, proto_types.Failure_SyntaxError)
         self.assertIn("Word not found", ret.message)
 
         # Capture the OLED rejection screen via DebugLink
@@ -236,16 +251,15 @@ class TestDeviceRecovery(common.KeepKeyTest):
                                    use_character_cipher=True))
 
         # Reminder UI
-        assert isinstance(ret, proto.ButtonRequest)
+        self.assertIsInstance(ret, proto.ButtonRequest)
         self.client.debug.press_yes()
         ret = self.client.call_raw(proto.ButtonAck())
 
         mnemonic_words = mnemonic.split(' ')
 
         for index, word in enumerate(mnemonic_words):
-            for character in word:
-                self.assertIsInstance(ret, proto.CharacterRequest)
-                cipher = self.client.debug.read_recovery_cipher()
+            for position, character in enumerate(word):
+                cipher = self._cipher_at(ret, index, position)
 
                 encoded_character = cipher[ord(character) - 97]
                 ret = self.client.call_raw(proto.CharacterAck(character=encoded_character))
@@ -263,9 +277,8 @@ class TestDeviceRecovery(common.KeepKeyTest):
             ret = self.client.call_raw(proto.CharacterAck(delete=True))
 
         for index, word in enumerate(mnemonic_words):
-            for character in word:
-                self.assertIsInstance(ret, proto.CharacterRequest)
-                cipher = self.client.debug.read_recovery_cipher()
+            for position, character in enumerate(word):
+                cipher = self._cipher_at(ret, index, position)
 
                 encoded_character = cipher[ord(character) - 97]
                 ret = self.client.call_raw(proto.CharacterAck(character=encoded_character))
@@ -281,8 +294,8 @@ class TestDeviceRecovery(common.KeepKeyTest):
         self.assertIsInstance(ret, proto.CharacterRequest)
         ret = self.client.call_raw(proto.CharacterAck(done=True))
 
-        # Workflow succesfully ended
         self.assertIsInstance(ret, proto.Success)
+        self.assertEndsWith(ret.message, "Device recovered")
 
         # Mnemonic is the same
         self.client.init_device()
@@ -312,6 +325,12 @@ class TestDeviceRecovery(common.KeepKeyTest):
 
             # Provide entropy
             self.assertIsInstance(ret, proto.EntropyRequest)
+            # Compute the expected words independently of the pages and the
+            # stored mnemonic, using the two actual inputs to this reset.
+            internal_entropy = self.client.debug.read_reset_entropy()
+            self.assertEqual(len(internal_entropy), 32)
+            digest = hashlib.sha256(internal_entropy + external_entropy).digest()
+            expected = Mnemonic('english').to_mnemonic(digest[:strength // 8])
             resp = self.client.call_raw(proto.EntropyAck(entropy=external_entropy))
 
             # Explainer Dialog
@@ -343,6 +362,8 @@ class TestDeviceRecovery(common.KeepKeyTest):
             self.assertEqual(resp.message, 'Device reset')
             mnemonic = ' '.join(mnemonic)
             self.assertEqual(len(mnemonic.split()), strength // 32 * 3)
+            self.assertEqual(mnemonic, expected)
+            self.assertEqual(self.client.debug.read_mnemonic(), expected)
 
             # wipe device
             ret = self.client.call_raw(proto.WipeDevice())
@@ -353,7 +374,7 @@ class TestDeviceRecovery(common.KeepKeyTest):
             self.assertEqual(ret.message, 'Device wiped')
 
             # recover devce
-            ret = self.client.call_raw(proto.RecoveryDevice(word_count=int(strength/32*3),
+            ret = self.client.call_raw(proto.RecoveryDevice(word_count=strength // 32 * 3,
                                    passphrase_protection=False,
                                    pin_protection=False,
                                    label='label',
@@ -362,16 +383,15 @@ class TestDeviceRecovery(common.KeepKeyTest):
                                    use_character_cipher=True))
 
             # Reminder UI
-            assert isinstance(ret, proto.ButtonRequest)
+            self.assertIsInstance(ret, proto.ButtonRequest)
             self.client.debug.press_yes()
             ret = self.client.call_raw(proto.ButtonAck())
 
             mnemonic_words = mnemonic.split(' ')
 
             for index, word in enumerate(mnemonic_words):
-                for character in word:
-                    self.assertIsInstance(ret, proto.CharacterRequest)
-                    cipher = self.client.debug.read_recovery_cipher()
+                for position, character in enumerate(word):
+                    cipher = self._cipher_at(ret, index, position)
 
                     encoded_character = cipher[ord(character) - 97]
                     ret = self.client.call_raw(proto.CharacterAck(character=encoded_character))
@@ -387,11 +407,13 @@ class TestDeviceRecovery(common.KeepKeyTest):
             self.assertIsInstance(ret, proto.CharacterRequest)
             ret = self.client.call_raw(proto.CharacterAck(done=True))
 
-            # Workflow succesfully ended
             self.assertIsInstance(ret, proto.Success)
+            self.assertEndsWith(ret.message, "Device recovered")
 
             self.client.init_device()
-            self.assertEqual(self.client.debug.read_mnemonic(), mnemonic)
+            self.assertEqual(self.client.debug.read_mnemonic(), expected)
+            self.assertTrue(self.client.features.initialized)
+            self.assertEqual(self.client.features.label, 'label')
 
             # wipe device
             ret = self.client.call_raw(proto.WipeDevice())
@@ -429,7 +451,7 @@ class TestDeviceRecovery(common.KeepKeyTest):
                                        use_character_cipher=True))
 
             # Reminder UI
-            assert isinstance(ret, proto.ButtonRequest)
+            self.assertIsInstance(ret, proto.ButtonRequest)
             self.client.debug.press_yes()
             ret = self.client.call_raw(proto.ButtonAck())
 
@@ -441,9 +463,8 @@ class TestDeviceRecovery(common.KeepKeyTest):
                     self.assertEndsWith(ret.message, "Device recovered")
                     return
 
-                for character in word:
-                    self.assertIsInstance(ret, proto.CharacterRequest)
-                    cipher = self.client.debug.read_recovery_cipher()
+                for position, character in enumerate(word):
+                    cipher = self._cipher_at(ret, index, position)
 
                     encoded_character = cipher[ord(character) - 97]
                     ret = self.client.call_raw(proto.CharacterAck(character=encoded_character))
@@ -464,7 +485,8 @@ class TestDeviceRecovery(common.KeepKeyTest):
                 self.assertEndsWith(ret.message, "Device recovered")
             else:
                 self.assertIsInstance(ret, proto.Failure)
-                self.assertEndsWith(ret.message, "words entered")
+                self.assertEqual(ret.code, proto_types.Failure_SyntaxError)
+                self.assertEndsWith(ret.message, "Not enough words entered")
 
         for n in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]:
             check_n_words(n)

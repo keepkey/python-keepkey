@@ -1139,17 +1139,19 @@ class TestEthereumClearSigning(common.KeepKeyTest):
             )
         self.assertIn("AdvancedMode required", str(ctx.exception))
 
-        try:
-            self.client.ethereum_sign_tx(
-                n=n, nonce=0, gas_price=20000000000, gas_limit=200000,
-                to=AAVE_V3_POOL, value=0, data=data, chain_id=1)
-            self.fail("Expected Failure — blind signing disabled")
-        except CallException as e:
-            message = str(e)
-            self.assertTrue(
-                "Arbitrary contract data signing disabled by policy" in message
-                or "Blind signing disabled by policy" in message,
-                "unexpected blind-sign refusal: %s" % message)
+        with self.declining_unverified():
+            try:
+                self.client.ethereum_sign_tx(
+                    n=n, nonce=0, gas_price=20000000000, gas_limit=200000,
+                    to=AAVE_V3_POOL, value=0, data=data, chain_id=1)
+                self.fail("Expected Failure — blind signing disabled")
+            except CallException as e:
+                message = str(e)
+                self.assertTrue(
+                    "Arbitrary contract data signing disabled by policy" in message
+                    or "Blind signing disabled by policy" in message
+                    or "Signing cancelled by user" in message,
+                    "unexpected blind-sign refusal: %s" % message)
 
         # ON → raw-data confirm path → signs
         self.client.apply_policy("AdvancedMode", 1)
@@ -1197,17 +1199,19 @@ class TestEthereumClearSigning(common.KeepKeyTest):
         # Same tx, no new metadata, AdvancedMode OFF → blind-sign gate must fire.
         # If the stale blob were reused it would suppress the gate and sign.
         self.client.apply_policy("AdvancedMode", 0)
-        try:
-            self.client.ethereum_sign_tx(
-                n=n, nonce=0, gas_price=gas_price, gas_limit=gas_limit,
-                to=AAVE_V3_POOL, value=0, data=data, chain_id=chain_id)
-            self.fail("Expected Failure — stale metadata must not be reused")
-        except CallException as e:
-            message = str(e)
-            self.assertTrue(
-                "Arbitrary contract data signing disabled by policy" in message
-                or "Blind signing disabled by policy" in message,
-                "unexpected blind-sign refusal: %s" % message)
+        with self.declining_unverified():
+            try:
+                self.client.ethereum_sign_tx(
+                    n=n, nonce=0, gas_price=gas_price, gas_limit=gas_limit,
+                    to=AAVE_V3_POOL, value=0, data=data, chain_id=chain_id)
+                self.fail("Expected Failure — stale metadata must not be reused")
+            except CallException as e:
+                message = str(e)
+                self.assertTrue(
+                    "Arbitrary contract data signing disabled by policy" in message
+                    or "Blind signing disabled by policy" in message
+                    or "Signing cancelled by user" in message,
+                    "unexpected blind-sign refusal: %s" % message)
 
 
     # ── LoadClearsignSigner — the phase-1 trust path ───────────────────

@@ -15,7 +15,9 @@ import struct
 from keepkeylib import messages_solana_pb2 as messages
 from keepkeylib import types_pb2 as types
 from keepkeylib.client import CallException
-from keepkeylib.tools import parse_path
+from keepkeylib.tools import b58encode, parse_path
+from oled_text import find_text
+from test_msg_display_disclosure import ScreenRecorder
 
 
 def build_system_transfer_tx(from_pubkey, to_pubkey, lamports, blockhash=None):
@@ -113,6 +115,30 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         # Should have a 64-byte Ed25519 signature
         self.assertEqual(len(resp.signature), 64)
         self.assertFalse(all(b == 0 for b in resp.signature))
+
+    def test_solana_v1_system_transfer_signature(self):
+        from Crypto.Signature import eddsa
+        self.requires_firmware("7.17.0")
+        self.requires_fullFeature()
+        self.setup_mnemonic_allallall()
+        self.client.apply_policy('AdvancedMode', False)
+        # Mainnet block:1 5ab4dca141e9faa4. Replace only the payer.
+        raw = bytearray.fromhex(
+            "810100020c0000003e764eb4b8d8be37512f4a520a351cdfe4f0b5a5cdc38a30aa3c0712"
+            "e9f27aaa01048c39164e12c883f34799901561a7f968d78084a94c5131aad94cfc2f8759"
+            "4a9188f1ffa3a2dfe617bdc4e3573251a322e3fcae81e5a457390e64751c00a465e20000"
+            "000000000000000000000000000000000000000000000000000000000000415449500201"
+            "020001a23e7e565fc3ed0868e055c48fe36f000000000000000096000000000400000203"
+            "0c0000010302000000cbbe010000000000")
+        pubkey = self._get_from_pubkey()
+        raw[42:74] = pubkey
+        with ScreenRecorder(self.client) as recorder:
+            resp = self.client.call(messages.SolanaSignTx(
+                address_n=parse_path("m/44'/501'/0'/0'"), raw_tx=bytes(raw)))
+        self.assertIsNotNone(find_text(
+            recorder.screens, "Compute unit limit 150\nLoaded account data limit 1024 bytes"))
+        eddsa.new(eddsa.import_public_key(pubkey), 'rfc8032').verify(
+            bytes(raw), bytes(resp.signature))
 
     def test_solana_sign_message(self):
         """Test Solana message signing -- requires AdvancedMode (7.15+).
@@ -309,7 +335,7 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
             address_n=parse_path("m/44'/501'/0'/0'"), raw_tx=raw_tx)
 
         self.client.apply_policy('AdvancedMode', False)
-        with self.assertRaises(CallException):
+        with self.declining_unverified(), self.assertRaises(CallException):
             self.client.call(tx)
 
         self.client.apply_policy('AdvancedMode', True)
@@ -335,7 +361,7 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
             address_n=parse_path("m/44'/501'/0'/0'"), raw_tx=raw_tx)
 
         self.client.apply_policy('AdvancedMode', False)
-        with self.assertRaises(CallException):
+        with self.declining_unverified(), self.assertRaises(CallException):
             self.client.call(tx)
 
         self.client.apply_policy('AdvancedMode', True)
@@ -357,7 +383,7 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         tx = messages.SolanaSignTx(
             address_n=parse_path("m/44'/501'/0'/0'"), raw_tx=raw_tx)
         self.client.apply_policy('AdvancedMode', False)
-        with self.assertRaises(CallException):
+        with self.declining_unverified(), self.assertRaises(CallException):
             self.client.call(tx)
         self.client.apply_policy('AdvancedMode', True)
         resp = self.client.call(tx)
@@ -379,7 +405,7 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         tx = messages.SolanaSignTx(
             address_n=parse_path("m/44'/501'/0'/0'"), raw_tx=raw_tx)
         self.client.apply_policy('AdvancedMode', False)
-        with self.assertRaises(CallException):
+        with self.declining_unverified(), self.assertRaises(CallException):
             self.client.call(tx)
         self.client.apply_policy('AdvancedMode', True)
         resp = self.client.call(tx)
@@ -590,16 +616,34 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
             return messages.SolanaSignTx(
                 address_n=parse_path("m/44'/501'/0'/0'"), raw_tx=bytes(tx))
 
-        mine = oversized(self._get_from_pubkey())
+        payer = self._get_from_pubkey()
+        mine = oversized(payer)
         self.client.apply_policy('AdvancedMode', False)
-        with pytest.raises(CallException) as exc:
+        with self.declining_unverified(), pytest.raises(CallException) as exc:
             self.client.call(mine)
-        self.assertIn("AdvancedMode", str(exc.value))
+        self.assertRegex(str(exc.value), "AdvancedMode|cancelled")
 
         self.client.apply_policy('AdvancedMode', True)
         try:
-            resp = self.client.call(mine)
+            with ScreenRecorder(self.client) as recorder:
+                resp = self.client.call(mine)
             self.assertEqual(len(resp.signature), 64)
+            if self.firmware_at_least("7.17.0"):
+                payer_at = find_text(
+                    recorder.screens, "Fee payer\n" + b58encode(payer))
+                self.assertIsNotNone(payer_at)
+                fee_at = find_text(
+                    recorder.screens,
+                    "Priority fee could not be determined from this transaction.",
+                    start=payer_at + 1,
+                )
+                self.assertIsNotNone(fee_at)
+                self.assertIsNotNone(find_text(
+                    recorder.screens,
+                    "Sign unverified Solana transaction? "
+                    "The device cannot fully verify the contents.",
+                    start=fee_at + 1,
+                ))
             with pytest.raises(CallException) as exc:
                 self.client.call(oversized(b'\xCC' * 32))
             self.assertIn("Derived key is not a signer for this tx",
@@ -615,7 +659,7 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         self.setup_mnemonic_allallall()
         path = parse_path("m/44'/501'/0'/0'")
         envelope = b'\xffsolana offchain' + b'\x00\x00\x05\x00hello'
-        later = bytes([0x81, 1, 0, 0]) + b'\x00' * 4 + b'\xBB' * 32 + b'\x00\x01'
+        later = bytes([0x82, 1, 0, 0]) + b'\x00' * 4 + b'\xBB' * 32 + b'\x00\x01'
 
         self.client.apply_policy('AdvancedMode', True)
         try:
@@ -827,7 +871,7 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
             token_info=[token_info],
         )
         self.client.apply_policy('AdvancedMode', False)
-        with self.assertRaises(CallException):
+        with self.declining_unverified(), self.assertRaises(CallException):
             self.client.call(tx)
 
         self.client.apply_policy('AdvancedMode', True)
@@ -890,6 +934,35 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         also match the signed instruction bytes or the symbol is not trusted.
         Runtime identities require AdvancedMode."""
         self.requires_firmware("7.15.0")
+        resp = self.client.call(self._attested_symbol_request())
+        self.assertEqual(len(resp.signature), 64)
+        self.assertFalse(all(b == 0 for b in resp.signature))
+
+    def test_solana_attested_symbol_is_not_verified_by_keepkey(self):
+        """An attested symbol comes from a runtime signer, so its screen says
+        what the Lookup Accounts screen says: NOT verified by KeepKey. 7.16
+        showed the symbol, alias and fingerprint alone. The mint is not in
+        the firmware table (USDC is), or the table's symbol would be shown."""
+        self.requires_firmware("7.17.0")
+        from oled_text import find_text
+        from test_msg_display_disclosure import ScreenRecorder
+        from keepkeylib.signed_metadata import test_signer_compressed_pubkey
+        import hashlib
+        request = self._attested_symbol_request(b'\x55' * 32, "TEST")
+        fp = hashlib.sha256(test_signer_compressed_pubkey()).hexdigest()
+        recorder = ScreenRecorder(self.client, answer=True,
+                                  screenshot_group="attested_symbol")
+        with recorder:
+            resp = self.client.call(request)
+        self.assertEqual(len(resp.signature), 64)
+        self.assertIsNotNone(find_text(
+            recorder.screens, 'Token "TEST"\nby CI Test %s\n'
+            'NOT verified by KeepKey.' % fp[:16].upper()))
+
+    def _attested_symbol_request(self, mint=None, symbol="USDC"):
+        """TransferChecked of `mint` (default USDC) with a token_info for
+        `symbol` signed by the CI signer, loaded into slot 3 with
+        AdvancedMode on."""
         self.requires_fullFeature()
         self.requires_message("LoadClearsignSigner")
         self.setup_mnemonic_allallall()
@@ -919,8 +992,9 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
             0xb1, 0xbb, 0xe4, 0xc2, 0xd2, 0xf6, 0xe0, 0xe4,
             0x7c, 0xa6, 0x02, 0x03, 0x45, 0x2f, 0x5d, 0x61,
         ])
+        if mint is not None:
+            usdc_mint = mint
         decimals = 6
-        symbol = "USDC"
 
         # TransferChecked with decimals matching the attested value.
         instr_data = bytes([12]) + struct.pack('<Q', 1500000) + bytes([decimals])
@@ -947,13 +1021,11 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         )
 
         self.client.apply_policy('AdvancedMode', True)
-        resp = self.client.call(messages.SolanaSignTx(
+        return messages.SolanaSignTx(
             address_n=parse_path("m/44'/501'/0'/0'"),
             raw_tx=raw_tx,
             token_info=[token_info],
-        ))
-        self.assertEqual(len(resp.signature), 64)
-        self.assertFalse(all(b == 0 for b in resp.signature))
+        )
 
     # ================================================================
     # Path edge-case tests
@@ -1117,8 +1189,8 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         """Official x402 SVM shape clear-signs without blind signing.
 
         The sponsor is fee payer, the KeepKey key is the token authority, the
-        payment is TransferChecked, and payTo is supplied separately so the
-        device must derive and verify its associated token account itself.
+        payment is TransferChecked, and payTo is supplied separately. Starting
+        in 7.17 the device also displays the signed token account address.
         """
         self.requires_firmware("7.15.0")
         self.requires_fullFeature()
@@ -1177,11 +1249,21 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
         token_info = messages.SolanaTokenInfo(
             mint=usdc_mint, symbol="USDC", decimals=6)
         self.client.apply_policy('AdvancedMode', False)
-        response = self.client.solana_sign_tx(
-            parse_path("m/44'/501'/0'/0'"), bytes(raw_tx),
-            token_info=[token_info], token_recipient_owner=[pay_to])
+        with ScreenRecorder(self.client) as recorder:
+            response = self.client.solana_sign_tx(
+                parse_path("m/44'/501'/0'/0'"), bytes(raw_tx),
+                token_info=[token_info], token_recipient_owner=[pay_to])
         self.assertEqual(len(response.signature), 64)
         self.assertFalse(all(b == 0 for b in response.signature))
+        if self.firmware_at_least("7.17.0"):
+            owner = "Token account derived for wallet\n" + b58encode(pay_to)
+            payment = "Send 0.002 USDC to " + b58encode(destination_ata) + "?"
+        else:
+            owner = "Verified recipient owner\n" + b58encode(pay_to)
+            payment = "Send 0.002 USDC?"
+        wallet_at = find_text(recorder.screens, owner)
+        self.assertIsNotNone(wallet_at)
+        self.assertIsNotNone(find_text(recorder.screens, payment, start=wallet_at + 1))
 
     def test_solana_sign_versioned_v0_opaque(self):
         """Versioned v0 transaction whose instruction reaches into an address
@@ -1238,7 +1320,7 @@ class TestMsgSolanaSignTx(common.KeepKeyTest):
 
         # Without AdvancedMode, an ALT-referencing versioned tx should be rejected
         self.client.apply_policy('AdvancedMode', False)
-        with pytest.raises(CallException):
+        with self.declining_unverified(), pytest.raises(CallException):
             self.client.call(messages.SolanaSignTx(
                 address_n=parse_path("m/44'/501'/0'/0'"),
                 raw_tx=raw_tx,

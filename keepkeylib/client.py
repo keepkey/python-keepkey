@@ -30,6 +30,7 @@ import unicodedata
 import json
 import getpass
 import copy
+from contextlib import ExitStack
 
 from mnemonic import Mnemonic
 
@@ -50,6 +51,8 @@ from . import messages_tron_pb2 as tron_proto
 from . import messages_ton_pb2 as ton_proto
 from . import messages_zcash_pb2 as zcash_proto
 from . import messages_hive_pb2 as hive_proto
+from . import messages_monero_pb2 as monero_proto
+from .transport_udp import UDPTransport
 from . import types_pb2 as types
 from . import eos
 from . import nano
@@ -60,7 +63,6 @@ import struct as _struct
 import zlib as _zlib
 
 SCREENSHOT = os.environ.get('KEEPKEY_SCREENSHOT', '') == '1'
-SCREENSHOT_SETTLE_SECONDS = 0.5
 
 
 def _write_png(path, width, height, pixels):
@@ -74,12 +76,23 @@ def _write_png(path, width, height, pixels):
 
 DEFAULT_CURVE = 'secp256k1'
 
+# Match hdwallet's ceiling for repeated definition lookups and calldata passes.
+ERC7730_MAX_ROUND_TRIPS = 1 << 20
+
 # monkeypatching: text formatting of protobuf messages
 tools.monkeypatch_google_protobuf_text_format()
 
 def get_buttonrequest_value(code):
     # Converts integer code to its string representation of ButtonRequestType
     return [ k for k, v in types.ButtonRequestType.items() if v == code][0]
+
+# Replies whose body holds a secret that must not reach a log: private view
+# keys, the payment-proof keys, the key that opens exported key images, a
+# decrypted value and the words firmware before 7.14.0 returned.
+SECRET_REPLIES = (monero_proto.MoneroWatchKey, monero_proto.MoneroTxFinalAck,
+                  monero_proto.MoneroKeyImageSyncFinalAck,
+                  zcash_proto.ZcashOrchardFVK, proto.CipheredKeyValue,
+                  proto.Bip85Mnemonic)
 
 def pprint(msg):
     msg_class = msg.__class__.__name__
@@ -91,6 +104,8 @@ def pprint(msg):
     """
     if isinstance(msg, proto.FirmwareUpload):
         return "<%s> (%d bytes):\n" % (msg_class, msg_size)
+    elif isinstance(msg, SECRET_REPLIES):
+        return "<%s> (%d bytes):\n<redacted>" % (msg_class, msg_size)
     else:
         return "<%s> (%d bytes):\n%s" % (msg_class, msg_size, msg)
 
@@ -561,53 +576,56 @@ class DebugLinkMixin(object):
                     "(%d lit of %d pixels)" % (lit, area))
         self._capture_oled(layout)
 
-    def _read_oled_after_settle(self):
-        """Return a stable confirmation frame after the render-loop handoff.
+    def _read_oled_after_settle(self, allow_private=False):
+        """Wait for three identical, nonblank reads of a confirmation screen.
 
-        A ButtonRequest can reach the host one or more emulator ticks before
-        its OLED update. Sampling immediately duplicated the preceding prompt
-        and omitted the security-relevant next prompt while preserving the
-        expected file count. DebugLink reads advance the blocked render loop;
-        require at least five polls and three identical final layouts.
+        confirm_screen() can answer the first DebugLinkGetState before
+        swap_layout(). It draws the whole request before polling again.
+        Compare within this request because successive prompts can be identical.
+        PIN/cipher animations and the home logo have different timing.
         """
+        if not self.debug:
+            raise RuntimeError("OLED confirmation requires a debug link")
+        timeout = 2.0
+        deadline = time.monotonic() + timeout
         candidate = None
         stable_reads = 0
-        for tick in range(20):
-            time.sleep(0.025)
-            layout = self.debug.read_layout()
-            if layout == candidate:
-                stable_reads += 1
-            else:
+        with ExitStack() as stack:
+            # A single lost UDP packet must not block past the settle timeout.
+            transport = getattr(self.debug, 'transport', None)
+            if isinstance(transport, UDPTransport):
+                stack.enter_context(transport.limit_io_until(deadline))
+            while time.monotonic() < deadline:
+                layout = bytes(self.debug.read_layout())
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                stable_reads = stable_reads + 1 if layout == candidate else 1
                 candidate = layout
-                stable_reads = 1
-            if tick >= 4 and stable_reads >= 3:
-                return layout
+                # Private ceremonies omit the layout entirely. Only screenshot
+                # callers may pass that through to _capture_oled() for skipping.
+                if stable_reads >= 3 and (any(layout) or
+                                          (allow_private and not layout)):
+                    return layout
+                time.sleep(min(0.001, remaining))
         raise RuntimeError(
-            'OLED confirmation did not settle before evidence capture')
+            'OLED confirmation did not settle within %gs '
+            '(expected three identical nonblank frames)' % timeout)
 
-    def _capture_oled_after_settle(self):
-        """Capture the settled frame used for confirmation evidence."""
+    def capture_oled(self, layout=None):
+        """Save a settled confirmation, reusing the caller's frame if supplied."""
         if not SCREENSHOT:
             return
-        self._capture_oled(self._read_oled_after_settle())
+        if layout is None:
+            layout = self._read_oled_after_settle(allow_private=True)
+        self._capture_oled(layout)
 
-    def capture_oled(self):
-        """Capture a settled confirmation screen in a manual protocol flow.
-
-        Tests that use call_raw() need per-step control and never dispatch
-        callback_ButtonRequest(). Keeping the settle delay in this public
-        helper makes their evidence equivalent to the automatic callback path.
-        """
-        if SCREENSHOT:
-            time.sleep(SCREENSHOT_SETTLE_SECONDS)
-        self._capture_oled()
-
-    def callback_ButtonRequest(self, msg):
+    def callback_ButtonRequest(self, msg, layout=None):
         if self.verbose:
             log("ButtonRequest code: " + get_buttonrequest_value(msg.code))
 
         # Capture the completed OLED frame BEFORE pressing the button.
-        self._capture_oled_after_settle()
+        self.capture_oled(layout)
 
         if self.auto_button:
             if self.verbose:
@@ -726,12 +744,19 @@ class ProtocolMixin(object):
 
     @field('address')
     @expect(proto.Address)
-    def get_address(self, coin_name, n, show_display=False, multisig=None, script_type=types.SPENDADDRESS):
+    def get_address(self, coin_name, n, show_display=False, multisig=None, script_type=types.SPENDADDRESS, digidollar=False):
         n = self._convert_prime(n)
         if multisig:
-            return self.call(proto.GetAddress(address_n=n, coin_name=coin_name, show_display=show_display, multisig=multisig, script_type=script_type))
+            msg = proto.GetAddress(address_n=n, coin_name=coin_name, show_display=show_display, multisig=multisig, script_type=script_type)
         else:
-            return self.call(proto.GetAddress(address_n=n, coin_name=coin_name, show_display=show_display, script_type=script_type))
+            msg = proto.GetAddress(address_n=n, coin_name=coin_name, show_display=show_display, script_type=script_type)
+        if digidollar:
+            # Older firmware skips the unknown field and would answer with
+            # the ordinary address of the same path.
+            if proto.Features.CAPABILITY_DIGIDOLLAR_ADDRESS not in self.features.capabilities:
+                raise RuntimeError("Firmware does not support DigiDollar addresses")
+            msg.digidollar = True
+        return self.call(msg)
 
     @field('address')
     @expect(eth_proto.EthereumAddress)
@@ -922,7 +947,20 @@ class ProtocolMixin(object):
         if to:
             msg.to = to
 
-        if data:
+        clear_sign = erc7730_definition is not None
+        if clear_sign:
+            if not isinstance(erc7730_definition, erc7730.Definition):
+                raise TypeError("erc7730_definition must be a Definition")
+            if data is None or len(data) < 4:
+                raise ValueError("ERC-7730 calldata requires a four-byte selector")
+            # Snapshot the call before the first transport callback. Review and
+            # signing request the same arguments, sometimes in different chunks.
+            data = bytes(data)
+            msg.data_length = len(data)
+            msg.data_initial_chunk = data[:4]
+            arguments = data[4:]
+            cursor = 0
+        elif data:
             msg.data_length = len(data)
             data, chunk = data[1024:], data[:1024]
             msg.data_initial_chunk = chunk
@@ -934,9 +972,7 @@ class ProtocolMixin(object):
         if chain_id is not None:
             msg.chain_id = chain_id
 
-        if erc7730_definition is not None:
-            if not isinstance(erc7730_definition, erc7730.Definition):
-                raise TypeError("erc7730_definition must be a Definition")
+        if clear_sign:
             if erc7730_catalog is None:
                 erc7730_catalog = erc7730.Catalog((erc7730_definition,))
             else:
@@ -944,9 +980,19 @@ class ProtocolMixin(object):
             erc7730.preload(self, erc7730_definition)
 
         response = self.call(msg)
+        if clear_sign:
+            # A lost preload must never silently fall back to blind signing.
+            if not isinstance(response,
+                              eth_proto.EthereumClearSignDefinitionRequest):
+                raise RuntimeError("device did not use the ERC-7730 definition")
+            rounds_left = ERC7730_MAX_ROUND_TRIPS
 
         while not (isinstance(response, eth_proto.EthereumTxRequest) and
                    response.HasField('signature_v')):
+            if clear_sign:
+                if not rounds_left:
+                    raise RuntimeError("ERC-7730 signing did not terminate")
+                rounds_left -= 1
             if isinstance(response,
                           eth_proto.EthereumClearSignDefinitionRequest):
                 if erc7730_catalog is None:
@@ -954,16 +1000,51 @@ class ProtocolMixin(object):
                 response = self.call(erc7730_catalog.chunk(response))
             elif isinstance(response, eth_proto.EthereumTxRequest) and response.HasField('data_length'):
                 data_length = response.data_length
-                data, chunk = data[data_length:], data[:data_length]
+                if clear_sign:
+                    if cursor == len(arguments):
+                        cursor = 0
+                    remaining = len(arguments) - cursor
+                    if not 0 < data_length <= min(erc7730.MAX_CHUNK, remaining):
+                        raise ValueError("invalid ERC-7730 calldata request length")
+                    chunk = arguments[cursor:cursor + data_length]
+                    cursor += data_length
+                else:
+                    data, chunk = data[data_length:], data[:data_length]
                 response = self.call(eth_proto.EthereumTxAck(data_chunk=chunk))
             else:
                 raise RuntimeError("unexpected Ethereum signing response: %s" %
                                    type(response).__name__)
 
+        if clear_sign:
+            if response.HasField('data_length'):
+                raise ValueError("unexpected calldata length with ERC-7730 signature")
+            if cursor != len(arguments):
+                raise RuntimeError("incomplete ERC-7730 calldata pass")
+
         if address_type:
             return response.signature_v, response.signature_r, response.signature_s, response.hash, response.signature_der
         else:
             return response.signature_v, response.signature_r, response.signature_s
+
+    @session
+    def near_swap_order(self, quote_projection, manager_signature,
+                        payout_address_n=(), payout_script_type=None,
+                        refund_address_n=(), refund_script_type=None):
+        """Review one signed order. Omit a path for an external address."""
+        if proto.Features.CAPABILITY_NEAR_SWAP_ORDER not in self.features.capabilities:
+            raise RuntimeError("Firmware does not support 1Click orders")
+        if (not isinstance(quote_projection, bytes) or
+                not 1 <= len(quote_projection) <= 1536 or
+                not isinstance(manager_signature, bytes) or len(manager_signature) != 64 or
+                len(payout_address_n) > 8 or len(refund_address_n) > 8):
+            raise ValueError("Invalid 1Click proof or path")
+        response = self.call(proto.NearSwapOrder(
+            version=1, quote_projection=quote_projection, manager_signature=manager_signature,
+            payout_address_n=self._convert_prime(payout_address_n), payout_script_type=payout_script_type,
+            refund_address_n=self._convert_prime(refund_address_n), refund_script_type=refund_script_type))
+        if not isinstance(response, proto.Success):
+            raise RuntimeError("Unexpected 1Click response")
+        return response
 
     @expect(eos_proto.EosPublicKey)
     def eos_get_public_key(self, address_n, show_display=True, legacy=True):
@@ -1536,6 +1617,12 @@ class ProtocolMixin(object):
         self.init_device()  # Re-read features
         return ret
 
+    @field('message')
+    @expect(proto.Success)
+    def set_pin_failure_limit(self, attempts):
+        """Erase the wallet after `attempts` consecutive wrong PINs (0 = off)."""
+        return self.call(proto.SetPinFailureLimit(attempts=attempts))
+
     @expect(proto.MessageSignature)
     def sign_message(self, coin_name, n, message, script_type=types.SPENDADDRESS):
         n = self._convert_prime(n)
@@ -1662,12 +1749,26 @@ class ProtocolMixin(object):
             if not res.details.tx_hash:
                 current_tx = txes[None]
             else:
-                current_tx = txes[bytes(res.details.tx_hash)]
+                tx_hash = bytes(res.details.tx_hash)
+                if tx_hash not in txes:
+                    # Not prefetched: a SegWit or forced-BIP143 input. Firmware
+                    # 7.17 streams these with two or more inputs to prove each
+                    # amount; older firmware never asks.
+                    if tx_hash not in [bytes(i.prev_hash) for i in inputs]:
+                        raise Exception('Device requested a transaction that '
+                                        'is not the parent of any input')
+                    if not self.tx_api:
+                        raise Exception('TX_API not defined')
+                    txes[tx_hash] = self.tx_api.get_tx(
+                        binascii.hexlify(tx_hash).decode('utf-8'))
+                current_tx = txes[tx_hash]
 
             if res.request_type == types.TXMETA:
                 msg = types.TransactionType()
                 msg.version = current_tx.version
                 msg.lock_time = current_tx.lock_time
+                if current_tx.HasField('expiry'):
+                    msg.expiry = current_tx.expiry
                 msg.inputs_cnt = len(current_tx.inputs)
                 if res.details.tx_hash:
                     msg.outputs_cnt = len(current_tx.bin_outputs)
@@ -1905,10 +2006,11 @@ class ProtocolMixin(object):
                        token_recipient_owner=None):
         """Sign a Solana transaction with optional display metadata.
 
-        ``token_recipient_owner`` contains candidate 32-byte SPL token-account
-        owners (for example an x402 ``payTo`` address). Firmware only displays
-        a candidate after deriving its associated token account and matching
-        the destination present in the signed TransferChecked instruction.
+        ``token_recipient_owner`` contains candidate 32-byte wallet addresses
+        (for example an x402 ``payTo`` address). In a verified TransferChecked
+        review, firmware displays a wallet when its derived token account
+        matches the signed destination. The send prompt includes that
+        destination.
         """
         return self.call(solana_proto.SolanaSignTx(
             address_n=address_n,
@@ -2364,6 +2466,97 @@ class ProtocolMixin(object):
             new_posting_key=new_posting_key,
             new_memo_key=new_memo_key,
         ))
+
+    # ── Monero ──────────────────────────────────────────────────
+    # address_n is m/44'/128'/account'; account and minor are subaddress
+    # indices. network is a MoneroNetworkType value. Fields left as None are
+    # not sent, so the firmware's defaults apply.
+
+    def _require_monero_signing(self):
+        if proto.Features.CAPABILITY_MONERO_SIGNING not in self.features.capabilities:
+            raise CallException(types.Failure_UnexpectedMessage,
+                                "Firmware does not advertise Monero signing")
+
+    @field('address')
+    @expect(monero_proto.MoneroAddress)
+    def monero_get_address(self, address_n, network=None, account=None,
+                           minor=None, show_display=False, payment_id=None):
+        self._require_monero_signing()
+        msg = monero_proto.MoneroGetAddress(address_n=address_n,
+                                            show_display=show_display)
+        if network is not None:
+            msg.network_type = network
+        if account is not None:
+            msg.account = account
+        if minor is not None:
+            msg.minor = minor
+        if payment_id is not None:
+            msg.payment_id = payment_id
+        return self.call(msg)
+
+    @expect(monero_proto.MoneroWatchKey)
+    def monero_get_watch_key(self, address_n, network=None, account=None):
+        self._require_monero_signing()
+        msg = monero_proto.MoneroGetWatchKey(address_n=address_n)
+        if network is not None:
+            msg.network_type = network
+        if account is not None:
+            msg.account = account
+        return self.call(msg)
+
+    # Key-image sync and transaction signing are multi-step flows; these
+    # send one step each and return the device's reply unchecked, so a test
+    # drives the order (and its violations) itself.
+
+    def monero_key_image_export_init(self, **kwargs):
+        self._require_monero_signing()
+        return self.call(monero_proto.MoneroKeyImageExportInitRequest(**kwargs))
+
+    def monero_key_image_sync_step(self, tdis):
+        return self.call(monero_proto.MoneroKeyImageSyncStepRequest(tdis=tdis))
+
+    def monero_key_image_sync_final(self):
+        return self.call(monero_proto.MoneroKeyImageSyncFinalRequest())
+
+    def monero_tx_init(self, address_n, tsx_data, network=None):
+        self._require_monero_signing()
+        msg = monero_proto.MoneroTxInitRequest(address_n=address_n,
+                                               tsx_data=tsx_data)
+        if network is not None:
+            msg.network_type = network
+        return self.call(msg)
+
+    def monero_tx_set_input(self, src):
+        return self.call(monero_proto.MoneroTxSetInputRequest(src=src))
+
+    def monero_tx_input_vini(self, vini, vini_hmac, orig_idx):
+        return self.call(monero_proto.MoneroTxInputViniRequest(
+            vini=vini, vini_hmac=vini_hmac, orig_idx=orig_idx))
+
+    def monero_tx_all_inputs_set(self):
+        return self.call(monero_proto.MoneroTxAllInputsSetRequest())
+
+    def monero_tx_set_output(self, dst, dst_hmac):
+        request = monero_proto.MoneroTxSetOutputRequest(dst=dst, dst_hmac=dst_hmac)
+        # The final output generates a Bulletproof+ on the device. The
+        # one-step API receives no output index, so allow for it on either.
+        if isinstance(self.transport, UDPTransport):
+            # Leave margin above the protocol minimum of 120 seconds.
+            with self.transport.minimum_read_timeout(180):
+                return self.call(request)
+        return self.call(request)
+
+    def monero_tx_all_out_set(self):
+        return self.call(monero_proto.MoneroTxAllOutSetRequest())
+
+    def monero_tx_sign_input(self, src, vini, vini_hmac, pseudo_out,
+                             pseudo_out_hmac, orig_idx):
+        return self.call(monero_proto.MoneroTxSignInputRequest(
+            src=src, vini=vini, vini_hmac=vini_hmac, pseudo_out=pseudo_out,
+            pseudo_out_hmac=pseudo_out_hmac, orig_idx=orig_idx))
+
+    def monero_tx_final(self):
+        return self.call(monero_proto.MoneroTxFinalRequest())
 
 class KeepKeyClient(ProtocolMixin, TextUIMixin, BaseClient):
     pass

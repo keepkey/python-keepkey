@@ -19,7 +19,7 @@ DESCRIPTOR = _descriptor.FileDescriptor(
   name='messages-solana.proto',
   package='',
   syntax='proto2',
-  serialized_pb=_b('\n\x15messages-solana.proto\"V\n\x10SolanaGetAddress\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x19\n\tcoin_name\x18\x02 \x01(\t:\x06Solana\x12\x14\n\x0cshow_display\x18\x03 \x01(\x08\" \n\rSolanaAddress\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\t\"k\n\x0fSolanaTokenInfo\x12\x0c\n\x04mint\x18\x01 \x01(\x0c\x12\x0e\n\x06symbol\x18\x02 \x01(\t\x12\x10\n\x08\x64\x65\x63imals\x18\x03 \x01(\r\x12\x11\n\tsignature\x18\x04 \x01(\x0c\x12\x15\n\rsigner_key_id\x18\x05 \x01(\r\"\xcd\x02\n\x0cSolanaSignTx\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x19\n\tcoin_name\x18\x02 \x01(\t:\x06Solana\x12\x0e\n\x06raw_tx\x18\x03 \x01(\x0c\x12$\n\ntoken_info\x18\x04 \x03(\x0b\x32\x10.SolanaTokenInfo\x12\x13\n\x0blut_account\x18\x05 \x03(\x0c\x12\x15\n\rlut_signature\x18\x06 \x01(\x0c\x12\x19\n\x11lut_signer_key_id\x18\x07 \x01(\r\x12\x16\n\x0eschema_payload\x18\t \x01(\x0c\x12\x18\n\x10schema_signature\x18\n \x01(\x0c\x12\x1c\n\x14schema_signer_key_id\x18\x0b \x01(\r\x12\x1d\n\x15token_recipient_owner\x18\x0c \x03(\x0c\x12\x1d\n\x15\x63learsign_certificate\x18\r \x01(\x0cJ\x04\x08\x08\x10\t\"#\n\x0eSolanaSignedTx\x12\x11\n\tsignature\x18\x01 \x01(\x0c\"h\n\x11SolanaSignMessage\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x19\n\tcoin_name\x18\x02 \x01(\t:\x06Solana\x12\x0f\n\x07message\x18\x03 \x01(\x0c\x12\x14\n\x0cshow_display\x18\x04 \x01(\x08\"?\n\x16SolanaMessageSignature\x12\x12\n\npublic_key\x18\x01 \x01(\x0c\x12\x11\n\tsignature\x18\x02 \x01(\x0c\"\x9c\x01\n\x19SolanaSignOffchainMessage\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x19\n\tcoin_name\x18\x02 \x01(\t:\x06Solana\x12\x12\n\x07version\x18\x03 \x01(\r:\x01\x30\x12\x16\n\x0emessage_format\x18\x04 \x01(\r\x12\x0f\n\x07message\x18\x05 \x01(\x0c\x12\x14\n\x0cshow_display\x18\x06 \x01(\x08\"G\n\x1eSolanaOffchainMessageSignature\x12\x12\n\npublic_key\x18\x01 \x01(\x0c\x12\x11\n\tsignature\x18\x02 \x01(\x0c\x42\x32\n\x1a\x63om.keepkey.deviceprotocolB\x14KeepKeyMessageSolana')
+  serialized_pb=_b('\n\x15messages-solana.proto\"V\n\x10SolanaGetAddress\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x19\n\tcoin_name\x18\x02 \x01(\t:\x06Solana\x12\x14\n\x0cshow_display\x18\x03 \x01(\x08\" \n\rSolanaAddress\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\t\"k\n\x0fSolanaTokenInfo\x12\x0c\n\x04mint\x18\x01 \x01(\x0c\x12\x0e\n\x06symbol\x18\x02 \x01(\t\x12\x10\n\x08\x64\x65\x63imals\x18\x03 \x01(\r\x12\x11\n\tsignature\x18\x04 \x01(\x0c\x12\x15\n\rsigner_key_id\x18\x05 \x01(\r\"\xcd\x02\n\x0cSolanaSignTx\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x19\n\tcoin_name\x18\x02 \x01(\t:\x06Solana\x12\x0e\n\x06raw_tx\x18\x03 \x01(\x0c\x12$\n\ntoken_info\x18\x04 \x03(\x0b\x32\x10.SolanaTokenInfo\x12\x13\n\x0blut_account\x18\x05 \x03(\x0c\x12\x15\n\rlut_signature\x18\x06 \x01(\x0c\x12\x19\n\x11lut_signer_key_id\x18\x07 \x01(\r\x12\x16\n\x0eschema_payload\x18\t \x01(\x0c\x12\x18\n\x10schema_signature\x18\n \x01(\x0c\x12\x1c\n\x14schema_signer_key_id\x18\x0b \x01(\r\x12\x1d\n\x15token_recipient_owner\x18\x0c \x03(\x0c\x12\x1d\n\x15\x63learsign_certificate\x18\r \x01(\x0cJ\x04\x08\x08\x10\t\"#\n\x0eSolanaSignedTx\x12\x11\n\tsignature\x18\x01 \x01(\x0c\"h\n\x11SolanaSignMessage\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x19\n\tcoin_name\x18\x02 \x01(\t:\x06Solana\x12\x0f\n\x07message\x18\x03 \x01(\x0c\x12\x14\n\x0cshow_display\x18\x04 \x01(\x08\"?\n\x16SolanaMessageSignature\x12\x12\n\npublic_key\x18\x01 \x01(\x0c\x12\x11\n\tsignature\x18\x02 \x01(\x0c\"\x9c\x01\n\x19SolanaSignOffchainMessage\x12\x11\n\taddress_n\x18\x01 \x03(\r\x12\x19\n\tcoin_name\x18\x02 \x01(\t:\x06Solana\x12\x12\n\x07version\x18\x03 \x01(\r:\x01\x30\x12\x16\n\x0emessage_format\x18\x04 \x01(\r\x12\x0f\n\x07message\x18\x05 \x01(\x0c\x12\x14\n\x0cshow_display\x18\x06 \x01(\x08\"G\n\x1eSolanaOffchainMessageSignature\x12\x12\n\npublic_key\x18\x01 \x01(\x0c\x12\x11\n\tsignature\x18\x02 \x01(\x0c\"M\n\x11SolanaReviewStart\x12\"\n\x0btransaction\x18\x01 \x02(\x0b\x32\r.SolanaSignTx\x12\x14\n\x0cgenesis_hash\x18\x02 \x02(\x0c\")\n\x14SolanaRefreshRequest\x12\x11\n\tchallenge\x18\x01 \x02(\x0c\"a\n\x12SolanaReviewFinish\x12\"\n\x0btransaction\x18\x01 \x02(\x0b\x32\r.SolanaSignTx\x12\x11\n\tchallenge\x18\x02 \x02(\x0c\x12\x14\n\x0cgenesis_hash\x18\x03 \x02(\x0c\x42\x32\n\x1a\x63om.keepkey.deviceprotocolB\x14KeepKeyMessageSolana')
 )
 
 
@@ -492,7 +492,123 @@ _SOLANAOFFCHAINMESSAGESIGNATURE = _descriptor.Descriptor(
   serialized_end=1030,
 )
 
+
+_SOLANAREVIEWSTART = _descriptor.Descriptor(
+  name='SolanaReviewStart',
+  full_name='SolanaReviewStart',
+  filename=None,
+  file=DESCRIPTOR,
+  containing_type=None,
+  fields=[
+    _descriptor.FieldDescriptor(
+      name='transaction', full_name='SolanaReviewStart.transaction', index=0,
+      number=1, type=11, cpp_type=10, label=2,
+      has_default_value=False, default_value=None,
+      message_type=None, enum_type=None, containing_type=None,
+      is_extension=False, extension_scope=None,
+      options=None, file=DESCRIPTOR),
+    _descriptor.FieldDescriptor(
+      name='genesis_hash', full_name='SolanaReviewStart.genesis_hash', index=1,
+      number=2, type=12, cpp_type=9, label=2,
+      has_default_value=False, default_value=_b(""),
+      message_type=None, enum_type=None, containing_type=None,
+      is_extension=False, extension_scope=None,
+      options=None, file=DESCRIPTOR),
+  ],
+  extensions=[
+  ],
+  nested_types=[],
+  enum_types=[
+  ],
+  options=None,
+  is_extendable=False,
+  syntax='proto2',
+  extension_ranges=[],
+  oneofs=[
+  ],
+  serialized_start=1032,
+  serialized_end=1109,
+)
+
+
+_SOLANAREFRESHREQUEST = _descriptor.Descriptor(
+  name='SolanaRefreshRequest',
+  full_name='SolanaRefreshRequest',
+  filename=None,
+  file=DESCRIPTOR,
+  containing_type=None,
+  fields=[
+    _descriptor.FieldDescriptor(
+      name='challenge', full_name='SolanaRefreshRequest.challenge', index=0,
+      number=1, type=12, cpp_type=9, label=2,
+      has_default_value=False, default_value=_b(""),
+      message_type=None, enum_type=None, containing_type=None,
+      is_extension=False, extension_scope=None,
+      options=None, file=DESCRIPTOR),
+  ],
+  extensions=[
+  ],
+  nested_types=[],
+  enum_types=[
+  ],
+  options=None,
+  is_extendable=False,
+  syntax='proto2',
+  extension_ranges=[],
+  oneofs=[
+  ],
+  serialized_start=1111,
+  serialized_end=1152,
+)
+
+
+_SOLANAREVIEWFINISH = _descriptor.Descriptor(
+  name='SolanaReviewFinish',
+  full_name='SolanaReviewFinish',
+  filename=None,
+  file=DESCRIPTOR,
+  containing_type=None,
+  fields=[
+    _descriptor.FieldDescriptor(
+      name='transaction', full_name='SolanaReviewFinish.transaction', index=0,
+      number=1, type=11, cpp_type=10, label=2,
+      has_default_value=False, default_value=None,
+      message_type=None, enum_type=None, containing_type=None,
+      is_extension=False, extension_scope=None,
+      options=None, file=DESCRIPTOR),
+    _descriptor.FieldDescriptor(
+      name='challenge', full_name='SolanaReviewFinish.challenge', index=1,
+      number=2, type=12, cpp_type=9, label=2,
+      has_default_value=False, default_value=_b(""),
+      message_type=None, enum_type=None, containing_type=None,
+      is_extension=False, extension_scope=None,
+      options=None, file=DESCRIPTOR),
+    _descriptor.FieldDescriptor(
+      name='genesis_hash', full_name='SolanaReviewFinish.genesis_hash', index=2,
+      number=3, type=12, cpp_type=9, label=2,
+      has_default_value=False, default_value=_b(""),
+      message_type=None, enum_type=None, containing_type=None,
+      is_extension=False, extension_scope=None,
+      options=None, file=DESCRIPTOR),
+  ],
+  extensions=[
+  ],
+  nested_types=[],
+  enum_types=[
+  ],
+  options=None,
+  is_extendable=False,
+  syntax='proto2',
+  extension_ranges=[],
+  oneofs=[
+  ],
+  serialized_start=1154,
+  serialized_end=1251,
+)
+
 _SOLANASIGNTX.fields_by_name['token_info'].message_type = _SOLANATOKENINFO
+_SOLANAREVIEWSTART.fields_by_name['transaction'].message_type = _SOLANASIGNTX
+_SOLANAREVIEWFINISH.fields_by_name['transaction'].message_type = _SOLANASIGNTX
 DESCRIPTOR.message_types_by_name['SolanaGetAddress'] = _SOLANAGETADDRESS
 DESCRIPTOR.message_types_by_name['SolanaAddress'] = _SOLANAADDRESS
 DESCRIPTOR.message_types_by_name['SolanaTokenInfo'] = _SOLANATOKENINFO
@@ -502,6 +618,9 @@ DESCRIPTOR.message_types_by_name['SolanaSignMessage'] = _SOLANASIGNMESSAGE
 DESCRIPTOR.message_types_by_name['SolanaMessageSignature'] = _SOLANAMESSAGESIGNATURE
 DESCRIPTOR.message_types_by_name['SolanaSignOffchainMessage'] = _SOLANASIGNOFFCHAINMESSAGE
 DESCRIPTOR.message_types_by_name['SolanaOffchainMessageSignature'] = _SOLANAOFFCHAINMESSAGESIGNATURE
+DESCRIPTOR.message_types_by_name['SolanaReviewStart'] = _SOLANAREVIEWSTART
+DESCRIPTOR.message_types_by_name['SolanaRefreshRequest'] = _SOLANAREFRESHREQUEST
+DESCRIPTOR.message_types_by_name['SolanaReviewFinish'] = _SOLANAREVIEWFINISH
 _sym_db.RegisterFileDescriptor(DESCRIPTOR)
 
 SolanaGetAddress = _reflection.GeneratedProtocolMessageType('SolanaGetAddress', (_message.Message,), dict(
@@ -566,6 +685,27 @@ SolanaOffchainMessageSignature = _reflection.GeneratedProtocolMessageType('Solan
   # @@protoc_insertion_point(class_scope:SolanaOffchainMessageSignature)
   ))
 _sym_db.RegisterMessage(SolanaOffchainMessageSignature)
+
+SolanaReviewStart = _reflection.GeneratedProtocolMessageType('SolanaReviewStart', (_message.Message,), dict(
+  DESCRIPTOR = _SOLANAREVIEWSTART,
+  __module__ = 'messages_solana_pb2'
+  # @@protoc_insertion_point(class_scope:SolanaReviewStart)
+  ))
+_sym_db.RegisterMessage(SolanaReviewStart)
+
+SolanaRefreshRequest = _reflection.GeneratedProtocolMessageType('SolanaRefreshRequest', (_message.Message,), dict(
+  DESCRIPTOR = _SOLANAREFRESHREQUEST,
+  __module__ = 'messages_solana_pb2'
+  # @@protoc_insertion_point(class_scope:SolanaRefreshRequest)
+  ))
+_sym_db.RegisterMessage(SolanaRefreshRequest)
+
+SolanaReviewFinish = _reflection.GeneratedProtocolMessageType('SolanaReviewFinish', (_message.Message,), dict(
+  DESCRIPTOR = _SOLANAREVIEWFINISH,
+  __module__ = 'messages_solana_pb2'
+  # @@protoc_insertion_point(class_scope:SolanaReviewFinish)
+  ))
+_sym_db.RegisterMessage(SolanaReviewFinish)
 
 
 DESCRIPTOR.has_options = True

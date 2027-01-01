@@ -98,6 +98,33 @@ class TestMsgEthereumSigntx(common.KeepKeyTest):
             self.client.apply_policy("AdvancedMode", 0)
             common.reset_screenshot_capture(self.client)
 
+    def test_ethereum_unichain_amounts_read_eth(self):
+        """7.17: Unichain (130) pays in ETH. The value and the fee read ETH,
+        not Wei, and the last screen names the chain."""
+        self.requires_firmware("7.17.0")
+        self.requires_fullFeature()
+        self.setup_mnemonic_nopin_nopassphrase()
+        msg = eth_proto.EthereumSignTx(
+            address_n=[0, 0], nonce=b"",
+            gas_price=int_to_big_endian(2 * 10 ** 9),
+            gas_limit=int_to_big_endian(21000),
+            to=binascii.unhexlify("11" * 20),
+            value=int_to_big_endian(15 * 10 ** 17), chain_id=130)
+        screens = []
+        resp = self.client.call_raw(msg)
+        while isinstance(resp, proto.ButtonRequest):
+            screens.append(self.client.debug.read_confirm_text())
+            if screens[-1][0] == "Tx on Unichain":
+                self.client.capture_oled()
+            self.client.debug.press_yes()
+            resp = self.client.call_raw(proto.ButtonAck())
+        self.assertIsInstance(resp, eth_proto.EthereumTxRequest)
+        text = "\n".join(title + "\n" + body for title, body in screens)
+        self.assertIn("1.5 ETH", text)
+        self.assertIn("0.000042 ETH", text)
+        self.assertNotIn("Wei", text)
+        self.assertEqual(screens[-1][0], "Tx on Unichain")
+
     def test_ethereum_erc20_high_chain_id_does_not_alias_mainnet(self):
         """Chain 257 must not borrow chain-1 token labels or decimals."""
         self.requires_firmware("7.14.2")
@@ -146,23 +173,35 @@ class TestMsgEthereumSigntx(common.KeepKeyTest):
             def assert_amount_is_safe(**tx):
                 # The 7.15 formatter has enough capacity for every uint256
                 # value. Prove disclosure, then cancel cleanly so this path
-                # cannot poison the next test's session.
-                with self.client:
-                    self.client.set_expected_responses([
-                        proto.ButtonRequest(
-                            code=proto_types.ButtonRequest_ConfirmOutput),
-                        proto.Failure(
-                            code=proto_types.Failure_ActionCancelled,
-                            message="Signing cancelled by user"),
-                    ])
-                    with ScreenRecorder(self.client, answer=False) as recorder:
-                        with self.assertRaises(CallException):
-                            self.client.ethereum_sign_tx(**tx)
-                self.assertEqual(len(recorder.screens), 1)
+                # cannot poison the next test's session. A number is never
+                # split across pages, so it may open the second page: accept
+                # pages until the one that holds it, and cancel there.
+                digits = str(max_uint256)[:39]
+                screens = []
+                original = self.client.callback_ButtonRequest
+
+                def record(msg):
+                    layout = bytes(self.client._read_oled_after_settle())
+                    screens.append(layout)
+                    if oled_text.find_line(layout, digits) is None:
+                        self.client.debug.press_yes()
+                    else:
+                        self.client.debug.press_no()
+                    return proto.ButtonAck()
+
+                self.client.callback_ButtonRequest = record
+                try:
+                    with self.assertRaises(CallException) as raised:
+                        self.client.ethereum_sign_tx(**tx)
+                finally:
+                    self.client.callback_ButtonRequest = original
+                self.assertEqual(raised.exception.args[1],
+                                 "Signing cancelled by user")
                 # The full value is drawn, not blanked: its leading digits fill
-                # the first body line exactly as the firmware's font renders.
-                self.assertIsNotNone(oled_text.find_line(
-                    recorder.screens[0], str(max_uint256)[:39]))
+                # a body line exactly as the firmware's font renders, on one
+                # page, before the review ends.
+                self.assertIsNotNone(oled_text.find_line(screens[-1], digits))
+                self.assertLessEqual(len(screens), 3)
         else:
             def assert_amount_is_safe(**tx):
                 # 7.14.x has the smaller formatter and its safe behavior is
@@ -265,16 +304,11 @@ class TestMsgEthereumSigntx(common.KeepKeyTest):
         self.client.apply_policy("AdvancedMode", 0)
 
     def test_ethereum_blind_sign_blocked(self):
-        """AdvancedMode OFF + contract data = device refuses to sign (7.14.2+).
+        """AdvancedMode OFF + contract data: nothing is signed unless the user
+        accepts the unverified warning (older firmware refuses outright).
 
-        OLED shows the blind-sign refusal, then Failure. The wire message is
-        7.14.2's "Arbitrary contract data signing disabled by policy", which
-        replaced alpha's shorter "Blind signing disabled" -- it names WHICH
-        policy refused and what it refused.
-        The device identifies the transaction destination, displays one
-        non-approving Blocked notice, then returns the policy failure. The
-        exact two-ButtonRequest -> Failure sequence proves the host cannot
-        advance from that notice into a signing approval.
+        The destination screen, then one ButtonRequest (the warning, or the
+        older Blocked notice), then Failure when it is declined.
         """
         self.requires_firmware("7.14.2")
         self.requires_fullFeature()
@@ -282,16 +316,13 @@ class TestMsgEthereumSigntx(common.KeepKeyTest):
         self.client.apply_policy("AdvancedMode", 0)
         common.reset_screenshot_capture(self.client)
 
-        with self.client:
+        with self.declining_unverified(), self.client:
             self.client.set_expected_responses([
                 proto.ButtonRequest(
                     code=proto_types.ButtonRequest_ConfirmOutput),
                 proto.ButtonRequest(
                     code=proto_types.ButtonRequest_Other),
-                proto.Failure(
-                    code=proto_types.Failure_ActionCancelled,
-                    message=(
-                        "Arbitrary contract data signing disabled by policy")),
+                proto.Failure(code=proto_types.Failure_ActionCancelled),
             ])
             try:
                 self.client.ethereum_sign_tx(
@@ -308,9 +339,9 @@ class TestMsgEthereumSigntx(common.KeepKeyTest):
                 self.fail(
                     "Expected Failure -- blind signing should be blocked")
             except CallException as e:
-                self.assertIn(
-                    "Arbitrary contract data signing disabled by policy",
-                    str(e))
+                self.assertRegex(
+                    str(e),
+                    "disabled by policy|Signing cancelled by user")
 
     def test_ethereum_blind_sign_allowed(self):
         """AdvancedMode ON permits opaque contract-data signing (7.14.2+).

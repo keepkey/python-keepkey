@@ -81,10 +81,9 @@ NOT_OMNI = b'p' + OMNI_SIMPLE_SEND[1:]
 # only be the message type being absent, never a path rejection.
 BIP44_PATH = [2147483692, 2147483708, 2147483648, 0, 0]
 
-# Matches client.SCREENSHOT_SETTLE_SECONDS. The firmware writes ButtonRequest
-# immediately BEFORE drawing, so read_layout() must be given time to settle or
-# it returns the previous screen.
-BUTTON_RENDER_SETTLE_SECONDS = 0.5
+# The home logo fades in over 21 frames. Fast confirmation reads can
+# agree on an intermediate shade of that animation.
+HOME_POLL_SECONDS = 0.5
 
 
 def lit_pixels(layout):
@@ -133,13 +132,10 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
         original = self.client.callback_ButtonRequest
 
         def capture(msg):
-            # Unconditional settle, unlike client.callback_ButtonRequest's
-            # SCREENSHOT-gated sleep: these are structural assertions that must
-            # hold on every run, not just screenshot runs.
-            time.sleep(BUTTON_RENDER_SETTLE_SECONDS)
-            self.screens.append((msg.code, self.client.debug.read_layout()))
+            layout = self.client._read_oled_after_settle()
+            self.screens.append((msg.code, layout))
             self.client.button = (self.refuse_on != len(self.screens))
-            return original(msg)
+            return original(msg, layout=layout)
 
         self.client.callback_ButtonRequest = capture
 
@@ -192,7 +188,7 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
         """
         layout = bytes(self.client.debug.read_layout())
         for _ in range(20):
-            time.sleep(BUTTON_RENDER_SETTLE_SECONDS)
+            time.sleep(HOME_POLL_SECONDS)
             current = bytes(self.client.debug.read_layout())
             if current == layout:
                 return layout
@@ -371,8 +367,7 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
                 self._assert_handler_present(name, resp)
 
         if bitcoin_only:
-            time.sleep(BUTTON_RENDER_SETTLE_SECONDS)
-            home_after = self.client.debug.read_layout()
+            home_after = self._settled_layout()
             self.assertEqual(bytes(home_before), bytes(home_after))
 
         # The device is still usable after all of that: a refusal must not
@@ -626,8 +621,8 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
         it reproduces identically on the multi-chain build, because the code is
         shared. Sign a transaction whose LAST output is OP_RETURN, then sign
         the transaction the test above just proved is allowed -- and the device
-        answers "WARNING: DUPLICATE TRANSACTION! Already signed a tx with the
-        same outputs. To try again, unplug/replug KeepKey." and aborts.
+        answers with its duplicate payment warning ("Possible duplicate
+        payment", once "WARNING: Duplicate Transaction!") and aborts.
 
         Mechanism. signing.c calls txin_dgst_final() once per output, and
         compile_output() calls txin_dgst_save_and_reset() -- the only thing
@@ -677,6 +672,58 @@ class TestBitcoinOnlyVariant(common.KeepKeyTest):
             self._confirm_codes(),
             [proto_types.ButtonRequest_ConfirmOutput,
              proto_types.ButtonRequest_SignTx])
+
+    # ------------------------------------------------------------------
+    # L12 -- NEAR 1Click is absent
+    # ------------------------------------------------------------------
+
+    def test_near_swap_has_no_capability_or_handler(self):
+        self.assertNotIn(proto.Features.CAPABILITY_NEAR_SWAP_ORDER,
+                         self.client.features.capabilities)
+        self.assertNotIn(proto.Features.CAPABILITY_NEAR_SWAP_MATCHED,
+                         self.client.features.capabilities)
+        msg = proto.NearSwapOrder(
+            version=1, manager_signature=bytes(64),
+            quote_projection=b'{}')
+        self._assert_unknown_message('NearSwapOrder', self._probe(msg))
+
+    # ------------------------------------------------------------------
+    # L13 -- DigiDollar is absent
+    # ------------------------------------------------------------------
+
+    def test_digidollar_has_no_capability_and_is_refused(self):
+        """No DigiDollar address here, never a Bitcoin address in its place;
+        the signer's DigiDollar refusals hold on this product too."""
+        self.assertNotIn(proto.Features.CAPABILITY_DIGIDOLLAR_ADDRESS,
+                         self.client.features.capabilities)
+        self.assertNotIn(proto.Features.CAPABILITY_DIGIDOLLAR_TRANSFER,
+                         self.client.features.capabilities)
+        if not self.firmware_at_least("7.17.0"):
+            return  # Older firmware has no DigiDollar field to refuse.
+        self.setup_mnemonic_nopin_nopassphrase()
+        taproot = [2147483734, 2147483648, 2147483648, 0, 0]
+        resp = self._probe(proto.GetAddress(
+            address_n=taproot, coin_name='Bitcoin',
+            script_type=proto_types.SPENDTAPROOT, digidollar=True))
+        self.assertIsInstance(resp, proto.Failure)
+        self.assertEqual(resp.code, proto_types.Failure_SyntaxError)
+        self.assertEqual(resp.message, 'Invalid DigiDollar address request')
+
+        resp = self._probe(proto.SignTx(coin_name='Bitcoin', inputs_count=1,
+                                        outputs_count=1, version=0x02000770))
+        self.assertIsInstance(resp, proto.Failure)
+        self.assertEqual(resp.message,
+                         'DigiDollar transactions are not supported')
+
+        resp = self.client.call_raw(proto.SignTx(
+            coin_name='Bitcoin', inputs_count=1, outputs_count=1))
+        self.assertIsInstance(resp, proto.TxRequest)
+        resp = self._probe(proto.TxAck(tx=proto_types.TransactionType(
+            inputs=[proto_types.TxInputType(
+                address_n=taproot, prev_hash=PREV_HASH, prev_index=0,
+                amount=0, script_type=proto_types.SPENDTAPROOT)])))
+        self.assertIsInstance(resp, proto.Failure)
+        self.assertEqual(resp.message, 'Zero-value input may hold DigiDollar')
 
 
 if __name__ == '__main__':

@@ -129,7 +129,7 @@ class TestMsgEthereumThorchainDeposit(common.KeepKeyTest):
         import keepkeylib.types_pb2 as types
 
         # No AdvancedMode, random contract address — should be rejected
-        with self.assertRaises(CallException):
+        with self.declining_unverified(), self.assertRaises(CallException):
             self.client.ethereum_sign_tx(
                 n=parse_path("m/44'/60'/0'/0/0"),
                 nonce=3,
@@ -200,7 +200,7 @@ class TestMsgEthereumThorchainDeposit(common.KeepKeyTest):
         memo = "=:ETH.ETH:0xabcdef1234567890abcdef1234567890abcdef12:0:t:0"
         data = _build_deposit_with_expiry_calldata(memo)
 
-        with self.assertRaises(CallException):
+        with self.declining_unverified(), self.assertRaises(CallException):
             self.client.ethereum_sign_tx(
                 n=parse_path("m/44'/60'/0'/0/0"),
                 nonce=5,
@@ -274,8 +274,9 @@ class TestMsgEthereumThorchainDeposit(common.KeepKeyTest):
         bsc, base, arb = (r for r, _ in self.NEW_ROUTER_PINS)
         for router, chain_id in ((bsc, 1), (bsc, 8453), (base, 1), (base, 56),
                                  (base, 42161), (arb, 1), (arb, 8453)):
-            with self.assertRaises(CallException,
-                                   msg="router %s chain %d" % (router, chain_id)):
+            with self.declining_unverified(), self.assertRaises(
+                    CallException,
+                    msg="router %s chain %d" % (router, chain_id)):
                 self.client.ethereum_sign_tx(
                     n=parse_path("m/44'/60'/0'/0/0"),
                     nonce=7,
@@ -330,7 +331,7 @@ class TestMsgEthereumThorchainDeposit(common.KeepKeyTest):
                 # Avalanche shares the router identity; it is a valid pin.
                 for dest, chain in ((b"\x11" * 20, 8453), (to, 1), (to, 56),
                                     (to, 42161)):
-                    with self.assertRaises(CallException):
+                    with self.declining_unverified(), self.assertRaises(CallException):
                         self.client.ethereum_sign_tx(
                             n=n, nonce=tx["nonce"], gas_price=tx["gas_price"],
                             gas_limit=tx["gas_limit"], to=dest, value=tx["value"],

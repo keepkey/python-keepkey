@@ -64,10 +64,30 @@ def Vuln20007TrapPrevent(client):
         client.sign_tx('Bitcoin', [inp, ], [out, ])
     client.set_tx_api(TxApiSaved)
 
+def _req(request_type, index=None, tx_hash=None):
+    details = proto_types.TxRequestDetailsType()
+    if index is not None:
+        details.request_index = index
+    if tx_hash is not None:
+        details.tx_hash = tx_hash
+    return proto.TxRequest(request_type=request_type, details=details)
+
+
+def _amount_proof(tx_hash):
+    # Every previous transaction here has one input and two outputs.
+    return [
+        _req(proto_types.TXMETA, tx_hash=tx_hash),
+        _req(proto_types.TXINPUT, 0, tx_hash),
+        _req(proto_types.TXOUTPUT, 0, tx_hash),
+        _req(proto_types.TXOUTPUT, 1, tx_hash),
+    ]
+
+
 class TestVuln20007(KeepKeyTest):
 
     def test_vuln(self):
       self.requires_firmware("6.4.1")
+      self.requires_firmware_below("7.17.0")
 
       PREVHASH_1 = unhexlify("b6973acd5876ba8b050ae2d4c7d8b5c710ee4879af938be3c2c61a262f1730e0")
       PREVHASH_2 = unhexlify("3a3322e60f2f4c55394fe05dddacafd6e55ff6d40859fd98d64adefc8c169ac8")
@@ -143,6 +163,90 @@ class TestVuln20007(KeepKeyTest):
             proto.Failure(code=proto_types.Failure_ActionCancelled),
         ])
         self.assertRaises(CallException, self.client.sign_tx, 'Testnet', [inp3, inp4], [out, ])
+
+    def test_vuln_refused_by_amount_proof(self):
+      self.requires_firmware("7.17.0")
+
+      # Testnet transactions paying 10000 sat each to m/49'/1'/0'/0/0 and
+      # m/49'/1'/0'/0/1 of the vuln-20007 mnemonic.
+      PREVHASH_1 = unhexlify("b6973acd5876ba8b050ae2d4c7d8b5c710ee4879af938be3c2c61a262f1730e0")
+      PREVHASH_2 = unhexlify("3a3322e60f2f4c55394fe05dddacafd6e55ff6d40859fd98d64adefc8c169ac8")
+      AMOUNT = 10000
+
+      self.setup_mnemonic_vuln20007()
+
+      def inputs(amount_1, amount_2):
+        return [
+          proto_types.TxInputType(
+                       address_n=parse_path("m/49'/1'/0'/0/0"),
+                       prev_hash=PREVHASH_1,
+                       amount=amount_1,
+                       prev_index=1,
+                       script_type=proto_types.SPENDP2SHWITNESS,
+                       ),
+          proto_types.TxInputType(
+                       address_n=parse_path("m/49'/1'/0'/0/1"),
+                       prev_hash=PREVHASH_2,
+                       amount=amount_2,
+                       prev_index=1,
+                       script_type=proto_types.SPENDP2SHWITNESS,
+                       ),
+        ]
+
+      self.client.set_tx_api(tx_api.TxApiTestnet)
+
+      # The original attack claims 150 and 50.00000001 BTC for these coins.
+      # The device now proves each amount from its funding transaction and
+      # refuses before any output is shown.
+      out = proto_types.TxOutputType(address='2NA62MxEdTcBhSBN51QjD4LEam2J34ufotY',
+                        amount=2000000000,
+                        script_type=proto_types.PAYTOADDRESS,
+                        )
+      with self.client:
+        self.client.set_expected_responses(
+            [_req(proto_types.TXINPUT, 0)] + _amount_proof(PREVHASH_1) +
+            [proto.Failure(code=proto_types.Failure_SyntaxError)])
+        with self.assertRaisesRegex(CallException, 'Input amount does not match prevout'):
+          self.client.sign_tx('Testnet', inputs(15000000000, 5000000001), [out, ])
+
+      # A false claim on the second input is refused as well.
+      with self.client:
+        self.client.set_expected_responses(
+            [_req(proto_types.TXINPUT, 0)] + _amount_proof(PREVHASH_1) +
+            [_req(proto_types.TXINPUT, 1)] + _amount_proof(PREVHASH_2) +
+            [proto.Failure(code=proto_types.Failure_SyntaxError)])
+        with self.assertRaisesRegex(CallException, 'Input amount does not match prevout'):
+          self.client.sign_tx('Testnet', inputs(AMOUNT, 5000000001), [out, ])
+
+      # The duplicate-payment warning still guards honest amounts: paying the
+      # same output again from a different coin needs an unplug first.
+      out = proto_types.TxOutputType(address='2NA62MxEdTcBhSBN51QjD4LEam2J34ufotY',
+                        amount=AMOUNT - 1000,
+                        script_type=proto_types.PAYTOADDRESS,
+                        )
+      inp1, inp2 = inputs(AMOUNT, AMOUNT)
+      with self.client:
+        self.client.set_expected_responses([
+            _req(proto_types.TXINPUT, 0),
+            _req(proto_types.TXOUTPUT, 0),
+            proto.ButtonRequest(code=proto_types.ButtonRequest_ConfirmOutput),
+            proto.ButtonRequest(code=proto_types.ButtonRequest_SignTx),
+            _req(proto_types.TXINPUT, 0),
+            _req(proto_types.TXOUTPUT, 0),
+            _req(proto_types.TXINPUT, 0),
+            proto.TxRequest(request_type=proto_types.TXFINISHED),
+        ])
+        self.client.sign_tx('Testnet', [inp1, ], [out, ])
+
+      with self.client:
+        self.client.set_expected_responses([
+            _req(proto_types.TXINPUT, 0),
+            _req(proto_types.TXOUTPUT, 0),
+            proto.ButtonRequest(code=proto_types.ButtonRequest_ConfirmOutput),
+            proto.ButtonRequest(code=proto_types.ButtonRequest_Other),
+            proto.Failure(code=proto_types.Failure_ActionCancelled),
+        ])
+        self.assertRaises(CallException, self.client.sign_tx, 'Testnet', [inp2, ], [out, ])
 
 
 if __name__ == '__main__':

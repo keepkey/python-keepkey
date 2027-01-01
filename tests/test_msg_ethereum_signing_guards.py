@@ -7,7 +7,6 @@
 #
 # These exercise the guards added in the firmware ethereum signing path.
 
-import time
 import unittest
 import common
 import binascii
@@ -48,8 +47,6 @@ class _ScreenRecorder(object):
     Mirrors ScreenRecorder in test_msg_ethereum_clearsign_additive.py.
     """
 
-    SETTLE = 0.3
-
     def __init__(self, client):
         self.client = client
         self.frames = []
@@ -58,9 +55,9 @@ class _ScreenRecorder(object):
         original = self.client.callback_ButtonRequest
 
         def record(msg):
-            time.sleep(self.SETTLE)
-            self.frames.append((msg.code, bytes(self.client.debug.read_layout())))
-            return original(msg)
+            layout = self.client._read_oled_after_settle()
+            self.frames.append((msg.code, layout))
+            return original(msg, layout=layout)
 
         self.client.callback_ButtonRequest = record
         return self

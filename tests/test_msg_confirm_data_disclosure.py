@@ -124,6 +124,7 @@ class TestConfirmDataDisclosure(common.KeepKeyTest):
 
     def test_non_ascii_eos_memo_tail_changes_oled_review(self):
         """A UTF-8 memo byte after the old 50-byte preview must be displayed."""
+        self.requires_eos()
         common_prefix = "\u00e9" + "A" * 79
         memo_a = common_prefix + "X" * 16
         memo_b = common_prefix + "Y" + "X" * 15
