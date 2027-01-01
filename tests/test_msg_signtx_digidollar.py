@@ -385,25 +385,23 @@ class TestMsgSigntxDigidollar(common.KeepKeyTest):
         self._assert_signed(raw, T4_HEX, 2)
 
     def test_fee_over_threshold(self):
-        """A fee above the usual rate plus Core's 0.1 DGB floor is warned
-        about, naming that floor, after the change screens and before the
-        last screen, and declining it stops the transfer. Outside a transfer
-        there is no floor: a 0.01 DGB fee is warned about with the usual
-        text."""
+        """A fee above 60000 sat/byte, a rate that covers what Core's own
+        builder pays, is warned about, naming that rate, after the change
+        screens and before the last screen, and declining it stops the
+        transfer. Outside a transfer a 0.01 DGB fee is warned about with
+        DigiByte's usual rate."""
         self._transfer()
         outputs = [self._payee(), self._change("86'/20'/0'/1/0", 0),
-                   self._change("86'/20'/0'/1/1", 480000000),
+                   self._change("86'/20'/0'/1/1", 470000000),
                    self._record(300, 700)]
         fee = proto_types.ButtonRequest_FeeOverThreshold
-        warning = 'Really spend %s on fees? %s500 sat/byte.'
-        floor = ('DigiDollar transfer fees should be less than 0.1 DGB '
-                 'plus ')
-        usual = ('Except in times of high network congestion, fees should '
-                 'be less than ')
+        warning = ('Really spend %s on fees? Except in times of '
+                   'high network congestion, fees should be less than %s '
+                   'sat/byte.')
         screens, _ = self._sign(self._inputs(), outputs)
-        expected = self._screens('$3.00', '$7.00', '4.8 DGB', fee='0.2 DGB')
-        expected.insert(3, (fee, ('Confirm Fee', warning % ('0.2 DGB',
-                                                             floor))))
+        expected = self._screens('$3.00', '$7.00', '4.7 DGB', fee='0.3 DGB')
+        expected.insert(3, (fee, ('Confirm Fee', warning % ('0.3 DGB',
+                                                             '60000'))))
         self.assertEqual(screens, expected)
         cancelled = 'Fee over threshold. Signing cancelled.'
         self._assert_sign_refused(
@@ -416,7 +414,7 @@ class TestMsgSigntxDigidollar(common.KeepKeyTest):
             code=proto_types.Failure_ActionCancelled, version=2, decline=fee,
             screens=screens)
         self.assertEqual(screens[-1],
-                         (fee, ('Confirm Fee', warning % ('0.01 DGB', usual))))
+                         (fee, ('Confirm Fee', warning % ('0.01 DGB', '500'))))
 
     def _variant(self, txid, mutate):
         """T1 changed by `mutate`, under the txid of its own bytes unless
@@ -606,14 +604,14 @@ class TestMsgSigntxDigidollar(common.KeepKeyTest):
     def test_fee_threshold_counts_digidollar_outputs(self):
         """The firmware estimates T3's weight as 1104 (the mined T3 weighs
         1102, vsize 276), its DD payee and record included, so the warning
-        starts above 1104 * 500000 / 4000 sat plus the 0.1 DGB floor,
-        10,138,000 sat. The transactions signed here are T3 with less DGB
-        change: a fee of 10,138,000 sat is not warned about, one satoshi more
+        starts above 1104 * 60000000 / 4000 sat,
+        16,560,000 sat. The transactions signed here are T3 with less DGB
+        change: a fee of 16,560,000 sat is not warned about, one satoshi more
         is."""
         self._transfer()
         fee = proto_types.ButtonRequest_FeeOverThreshold
-        for change, warned in ((500000000 - 10138000, False),
-                               (500000000 - 10138001, True)):
+        for change, warned in ((500000000 - 16560000, False),
+                               (500000000 - 16560001, True)):
             with self.subTest(warned=warned):
                 screens, _ = self._sign(self._inputs(), [
                     self._payee(), self._change("86'/20'/0'/1/0", 0),
